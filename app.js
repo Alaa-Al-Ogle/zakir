@@ -1,0 +1,1098 @@
+(function () {
+    var Store = window.Store;
+    var I18n = window.I18n;
+    var t = I18n.t;
+
+    // ترجمة إضافية خاصة بالـ PDF
+    var pdfDict = {
+        ar: {
+            add_file: 'إضافة ملف PDF',
+            open_file: 'فتح',
+            no_files: 'لا توجد ملفات بعد.',
+            page: 'صفحة',
+            of: 'من',
+            prev_page: 'السابق',
+            next_page: 'التالي',
+            pdf_hint: 'اختر ملف PDF من جهازك (يتم حفظه في المتصفح).',
+            pdf_load_error: 'تعذر فتح الملف. تأكد من أنه PDF صالح.',
+            pdf_loading: 'جاري التحميل...',
+            pdf_back: 'رجوع للمواد'
+        },
+        en: {
+            add_file: 'Add PDF file',
+            open_file: 'Open',
+            no_files: 'No files yet.',
+            page: 'Page',
+            of: 'of',
+            prev_page: 'Previous',
+            next_page: 'Next',
+            pdf_hint: 'Choose a PDF file from your device (it will be saved in the browser).',
+            pdf_load_error: 'Could not open the file. Make sure it is a valid PDF.',
+            pdf_loading: 'Loading...',
+            pdf_back: 'Back to subjects'
+        }
+    };
+    function tp(key) {
+        var lang = I18n.getLang();
+        return (pdfDict[lang] && pdfDict[lang][key]) || key;
+    }
+
+    Store.ensureSeed();
+    var settings = Store.getSettings();
+    I18n.setLang(settings.lang);
+    applyTheme(settings.theme);
+
+    function applyTheme(mode) {
+        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var actual = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+        document.documentElement.setAttribute('data-theme', actual);
+    }
+
+    var sideNav = document.getElementById('sideNav');
+    var navOverlay = document.getElementById('navOverlay');
+    var menuBtn = document.getElementById('menuBtn');
+
+    function toggleNav(open) {
+        var isOpen = open === undefined ? !sideNav.classList.contains('open') : open;
+        sideNav.classList.toggle('open', isOpen);
+        navOverlay.classList.toggle('show', isOpen);
+    }
+
+    if (menuBtn) menuBtn.addEventListener('click', function () { toggleNav(); });
+    if (navOverlay) navOverlay.addEventListener('click', function () { toggleNav(false); });
+    if (sideNav) {
+        sideNav.addEventListener('click', function (e) {
+            if (e.target.tagName === 'A') toggleNav(false);
+        });
+    }
+
+    var routes = {
+        '': renderHome,
+        'subjects': renderSubjects,
+        'tasks': renderTasks,
+        'exams': renderExams,
+        'notes': renderNotes,
+        'planner': renderPlanner,
+        'timer': renderTimer,
+        'stats': renderStats,
+        'settings': renderSettings,
+        'pdf': renderPdfViewer,
+        'privacy': renderPrivacy
+    };
+
+    function route() {
+        var hash = location.hash.replace(/^#\/?/, '');
+        var fn = routes[hash] || renderHome;
+        fn();
+        updateActiveNav(hash);
+    }
+
+    function updateActiveNav(hash) {
+        document.querySelectorAll('.side-nav a').forEach(function (a) {
+            var target = a.getAttribute('href').replace(/^#\/?/, '');
+            a.classList.toggle('active', target === hash);
+        });
+    }
+
+    window.addEventListener('hashchange', route);
+
+    // ===== HOME =====
+    function renderHome() {
+        var app = document.getElementById('app');
+        if (!app) return;
+
+        var s = Store.getSettings();
+        var today = Store.toISODate(Store.getToday());
+        var sessions = Store.get('sessions', []).filter(function (x) { return !x.planned; });
+        var todaySessions = sessions.filter(function (x) { return x.date === today; });
+        var minutesToday = todaySessions.reduce(function (sum, x) { return sum + (x.minutes || 0); }, 0);
+        var tasks = Store.get('tasks', []);
+        var doneToday = tasks.filter(function (x) { return x.done; }).length;
+        var exams = Store.get('exams', []);
+        var upcoming = exams.filter(function (e) { return e.date >= today; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+        var nextExam = upcoming[0];
+
+        var hour = new Date().getHours();
+        var greetKey = hour < 12 ? 'good_morning' : hour < 18 ? 'good_afternoon' : 'good_evening';
+
+        var examLine = nextExam
+            ? '<strong>' + nextExam.title + '</strong> — ' + Store.formatDate(nextExam.date, s.lang)
+            : t('no_upcoming_exams'); app.innerHTML =
+                '<h1 class="page-title">' + t(greetKey) + ', ' + s.name + '</h1>' +
+                '<div class="card">' +
+                '<h2>' + t('daily_moment') + '</h2>' +
+                '<p>' + getQuote() + '</p>' +
+                '<a href="#/timer" class="btn btn-primary btn-block">' + t('start_focus') + '</a>' +
+                '<hr />' +
+                '<p><strong>0</strong> ' + t('day_streak') + '</p>' +
+                '<p>' + t('study_time_today') + ': <strong>' + Store.formatNumber(minutesToday, s.numberStyle) + ' ' + t('minutes') + '</strong></p>' +
+                '</div>' +
+                '<div class="card">' +
+                '<h3>' + t('tasks_completed') + '</h3>' +
+                '<p>' + (doneToday > 0 ? '<strong>' + Store.formatNumber(doneToday, s.numberStyle) + '</strong>' : t('no_tasks_yet')) + '</p>' +
+                '</div>' +
+                '<div class="card">' +
+                '<h3>' + t('upcoming_exams') + '</h3>' +
+                '<p>' + examLine + '</p>' +
+                '</div>';
+    }
+
+    function getQuote() {
+        var ar = [
+            'ذاكر بهدوء، واثق الخطى.',
+            'خطوة صغيرة كل يوم تصنع فرقاً كبيراً.',
+            'نجاحك يبدأ بجلسة تركيز واحدة.'
+        ];
+        var en = [
+            'Study with care; grow with confidence.',
+            'Small steps every day build big results.',
+            'Your success starts with one focus session.'
+        ];
+        var arr = I18n.getLang() === 'ar' ? ar : en;
+        return arr[new Date().getDate() % arr.length];
+    }
+
+    // ===== SUBJECTS + FILES =====
+    function renderSubjects() {
+        var app = document.getElementById('app');
+        var subjects = Store.get('subjects', []);
+        var files = Store.get('files', []);
+
+        var listHtml = subjects.length === 0
+            ? '<div class="card empty"><h3>' + t('no_subjects') + '</h3><p>' + t('no_subjects_hint') + '</p></div>'
+            : subjects.map(function (sub) {
+                var subFiles = files.filter(function (f) { return f.subjectId === sub.id; });
+                var filesHtml = subFiles.length === 0
+                    ? '<div class="file-meta">' + tp('no_files') + '</div>'
+                    : subFiles.map(function (f) {
+                        return '<div class="file-row">' +
+                            '<span class="file-name" data-open-pdf="' + f.id + '">' + f.name + '</span>' +
+                            '<span class="file-meta">' + tp('page') + ' ' + Store.formatNumber(f.lastPage || 1, Store.getSettings().numberStyle) + ' / ' + Store.formatNumber(f.totalPages ||'—' , Store.getSettings().numberStyle) + '</span>' +
+                            '</div>';
+                    }).join('');
+
+                return '<div class="card subject-item" style="border-inline-start: 6px solid ' + sub.color + '">' +
+                    '<div class="row-between">' +
+                    '<h3>' + sub.name + '</h3>' +
+                    '<button class="btn btn-outline btn-sm" data-del-subject="' + sub.id + '">' + t('delete') + '</button>' +
+                    '</div>' +
+                    '<div class="subject-actions">' +
+                    '<button class="btn btn-outline btn-sm" data-add-file="' + sub.id + '">+ ' + tp('add_file') + '</button>' +
+                    '</div>' +
+                    '<div class="subject-files">' + filesHtml + '</div>' +
+                    '</div>';
+            }).join('');
+
+        app.innerHTML =
+            '<div class="page-head">' +
+            '<h1 class="page-title">' + t('nav_subjects') + '</h1>' +
+            '<button class="btn btn-primary" id="addSubjectBtn">+ ' + t('add_subject') + '</button>' +
+            '</div>' + listHtml;
+
+        document.getElementById('addSubjectBtn').addEventListener('click', openSubjectModal);
+
+        app.querySelectorAll('[data-del-subject]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var id = btn.getAttribute('data-del-subject');
+                Store.set('subjects', Store.get('subjects', []).filter(function (x) { return x.id !== id; }));
+                // حذف ملفات المادة المرتبطة
+                var remainingFiles = Store.get('files', []).filter(function (f) { return f.subjectId !== id; });
+                Store.set('files', remainingFiles);
+                renderSubjects();
+            });
+        }); app.querySelectorAll('[data-add-file]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var subId = btn.getAttribute('data-add-file');
+                openFilePicker(subId);
+            });
+        });
+
+        app.querySelectorAll('[data-open-pdf]').forEach(function (el) {
+            el.addEventListener('click', function () {
+                var fileId = el.getAttribute('data-open-pdf');
+                location.hash = '#/pdf?id=' + fileId;
+            });
+        });
+    }
+
+    function openSubjectModal() {
+        var overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML =
+            '<div class="modal">' +
+            '<h3>' + t('add_subject') + '</h3>' +
+            '<label>' + t('subject_name') + '</label>' +
+            '<input id="subName" type="text">' +
+            '<label>' + t('subject_color') + '</label>' +
+            '<input id="subColor" type="color" value="#1b6b3a">' +
+            '<div class="modal-actions">' +
+            '<button class="btn btn-outline" id="cancelBtn">' + t('cancel') + '</button>' +
+            '<button class="btn btn-primary" id="saveBtn">' + t('save') + '</button>' +
+            '</div>' +
+            '</div>';
+        document.body.appendChild(overlay);
+        overlay.querySelector('#cancelBtn').addEventListener('click', function () { overlay.remove(); });
+        overlay.querySelector('#saveBtn').addEventListener('click', function () {
+            var name = overlay.querySelector('#subName').value.trim();
+            if (!name) return;
+            var list = Store.get('subjects', []);
+            list.push({ id: 's_' + Date.now(), name: name, color: overlay.querySelector('#subColor').value });
+            Store.set('subjects', list);
+            overlay.remove();
+            renderSubjects();
+        });
+    }
+
+    function openFilePicker(subjectId) {
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'application/pdf';
+        input.onchange = function () {
+            var file = input.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function () {
+                var dataUrl = reader.result;
+                // حفظ الملف كـ Data URL في localStorage (مناسب لملفات صغيرة/متوسطة)
+                var id = 'f_' + Date.now();
+                var files = Store.get('files', []);
+                files.push({
+                    id: id,
+                    subjectId: subjectId,
+                    name: file.name,
+                    dataUrl: dataUrl,
+                    lastPage: 1,
+                    totalPages: null
+                });
+                try {
+                    Store.set('files', files);
+                } catch (e) {
+                    alert('Storage is full. Try a smaller file.');
+                    return;
+                }
+                renderSubjects();
+            };
+            reader.readAsDataURL(file);
+        };
+        input.click();
+    }
+
+    // ===== PDF VIEWER =====
+    var pdfState = { doc: null, page: 1, total: 0, fileId: null };
+
+    function renderPdfViewer() {
+        var app = document.getElementById('app');
+        var query = location.hash.split('?')[1] || '';
+        var params = {};
+        query.split('&').forEach(function (pair) {
+            var kv = pair.split('=');
+            if (kv[0]) params[kv[0]] = decodeURIComponent(kv[1] || '');
+        });
+        var fileId = params.id;
+        var files = Store.get('files', []);
+        var file = files.filter(function (f) { return f.id === fileId; })[0];
+        if (!file) {
+            app.innerHTML = '<div class="card empty"><h3>' + tp('pdf_load_error') + '</h3></div>';
+            return;
+        }
+
+        app.innerHTML =
+            '<button class="btn btn-outline pdf-back-btn" id="pdfBackBtn">← ' + tp('pdf_back') + '</button>' +
+            '<div class="pdf-viewer">' +
+            '<div class="pdf-toolbar">' +
+            '<div class="pdf-title">' + file.name + '</div>' +
+            '<div class="pdf-controls">' +
+            '<button class="btn btn-outline btn-sm" id="prevPageBtn">' + tp('prev_page') + '</button>' +
+            '<span class="pdf-page-indicator" id="pageIndicator">' + tp('pdf_loading') + '</span>' +
+            '<button class="btn btn-outline btn-sm" id="nextPageBtn">' + tp('next_page') + '</button>' +
+            '</div>' +
+            '</div>' +
+            '<div class="pdf-canvas-wrap"><canvas id="pdfCanvas"></canvas></div>' +
+            '</div>'; document.getElementById('pdfBackBtn').addEventListener('click', function () {
+                location.hash = '#/subjects';
+            });
+
+        if (!window.pdfjsLib) {
+            document.getElementById('pageIndicator').textContent = tp('pdf_load_error');
+            return;
+        }
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        var loadingTask = window.pdfjsLib.getDocument(file.dataUrl);
+        loadingTask.promise.then(function (pdf) {
+            pdfState.doc = pdf;
+            pdfState.total = pdf.numPages;
+            pdfState.page = Math.min(Math.max(file.lastPage || 1, 1), pdf.numPages);
+            pdfState.fileId = file.id;
+            renderPdfPage();
+            updatePageIndicator();
+        }).catch(function () {
+            document.getElementById('pageIndicator').textContent = tp('pdf_load_error');
+        });
+
+        document.getElementById('prevPageBtn').addEventListener('click', function () {
+            if (!pdfState.doc) return;
+            if (pdfState.page > 1) {
+                pdfState.page--;
+                renderPdfPage();
+                updatePageIndicator();
+                saveLastPage();
+            }
+        });
+        document.getElementById('nextPageBtn').addEventListener('click', function () {
+            if (!pdfState.doc) return;
+            if (pdfState.page < pdfState.total) {
+                pdfState.page++;
+                renderPdfPage();
+                updatePageIndicator();
+                saveLastPage();
+            }
+        });
+    }
+
+    function renderPdfPage() {
+        if (!pdfState.doc) return;
+        var canvas = document.getElementById('pdfCanvas');
+        if (!canvas) return;
+        pdfState.doc.getPage(pdfState.page).then(function (page) {
+            var viewport = page.getViewport({ scale: 1.4 });
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            var ctx = canvas.getContext('2d');
+            page.render({ canvasContext: ctx, viewport: viewport });
+        });
+    }
+
+    function updatePageIndicator() {
+        var el = document.getElementById('pageIndicator');
+        if (!el) return;
+        var s = Store.getSettings();
+        el.textContent = tp('page') + ' ' + Store.formatNumber(pdfState.page, s.numberStyle) +
+            ' ' + tp('of') + ' ' + Store.formatNumber(pdfState.total, s.numberStyle);
+    }
+
+    function saveLastPage() {
+        if (!pdfState.fileId) return;
+        var files = Store.get('files', []);
+        files.forEach(function (f) {
+            if (f.id === pdfState.fileId) {
+                f.lastPage = pdfState.page;
+                f.totalPages = pdfState.total;
+            }
+        });
+        Store.set('files', files);
+    }
+
+    // ===== TASKS =====
+    function renderTasks() {
+        var app = document.getElementById('app');
+        var tasks = Store.get('tasks', []);
+        var listHtml = tasks.length === 0
+            ? '<div class="card empty"><h3>' + t('no_tasks') + '</h3></div>'
+            : tasks.map(function (task) {
+                return '<div class="card task-item ' + (task.done ? 'done' : '') + '">' +
+                    '<div class="row-between">' +
+                    '<label class="task-check">' +
+                    '<input type="checkbox" data-task-toggle="' + task.id + '" ' + (task.done ? 'checked' : '') + '>' +
+                    '<span>' + task.title + '</span>' +
+                    '</label>' +
+                    '<button class="btn btn-outline btn-sm" data-del-task="' + task.id + '">' + t('delete') + '</button>' +
+                    '</div>' +
+                    '<div class="task-meta">' + (task.due ? t('task_due') + ': ' + task.due : '') + '</div>' +
+                    '</div>';
+            }).join('');
+
+        app.innerHTML =
+            '<div class="page-head">' +
+            '<h1 class="page-title">' + t('nav_tasks') + '</h1>' +
+            '<button class="btn btn-primary" id="addTaskBtn">+ ' + t('add_task') + '</button>' +
+            '</div>' + listHtml;
+
+        document.getElementById('addTaskBtn').addEventListener('click', openTaskModal);
+        app.querySelectorAll('[data-task-toggle]').forEach(function (cb) {
+            cb.addEventListener('change', function () {
+                var id = cb.getAttribute('data-task-toggle');
+                var list = Store.get('tasks', []);
+                list.forEach(function (x) { if (x.id === id) x.done = cb.checked; });
+                Store.set('tasks', list);
+                renderTasks();
+            });
+        });
+        app.querySelectorAll('[data-del-task]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var id = btn.getAttribute('data-del-task');
+                Store.set('tasks', Store.get('tasks', []).filter(function (x) { return x.id !== id; }));
+                renderTasks();
+            });
+        });
+    }
+
+    function openTaskModal() {
+        var subjects = Store.get('subjects', []);
+        var subjectOptions = '<option value="">' + t('no_subject') + '</option>' +
+            subjects.map(function (s) { return '<option value="' + s.id + '">' + s.name + '</option>'; }).join('');
+
+        var overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML =
+            '<div class="modal">' +
+            '<h3>' + t('add_task') + '</h3>' +
+            '<label>' + t('task_title') + '</label>' +
+            '<input id="taskTitle" type="text">' +
+            '<label>' + t('task_subject') + '</label>' +
+            '<select id="taskSubject">' + subjectOptions + '</select>' +
+            '<label>' + t('task_due') + '</label>' +
+            '<input id="taskDue" type="date">' +
+            '<div class="modal-actions">' +
+            '<button class="btn btn-outline" id="cancelBtn">' + t('cancel') + '</button>' +
+            '<button class="btn btn-primary" id="saveBtn">' + t('save') + '</button>' +
+            '</div>' +
+            '</div>';
+        document.body.appendChild(overlay);
+        overlay.querySelector('#cancelBtn').addEventListener('click', function () { overlay.remove(); });
+        overlay.querySelector('#saveBtn').addEventListener('click', function () {
+            var title = overlay.querySelector('#taskTitle').value.trim();
+            if (!title) return;
+            var list = Store.get('tasks', []);
+            list.push({
+                id: 't_' + Date.now(),
+                title: title,
+                subjectId: overlay.querySelector('#taskSubject').value,
+                due: overlay.querySelector('#taskDue').value,
+                done: false
+            });
+            Store.set('tasks', list);
+            overlay.remove();
+            renderTasks();
+        });
+    }
+
+    // ===== EXAMS =====
+    function renderExams() {
+        var app = document.getElementById('app');
+        var s = Store.getSettings();
+        var exams = Store.get('exams', []);
+        var today = Store.toISODate(Store.getToday());
+        var upcoming = exams.filter(function (e) { return e.date >= today; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+        var nextExam = upcoming[0];
+
+        var nextExamHtml = nextExam
+            ? '<div class="card"><h3>' + t('upcoming_exam') + '</h3><p><strong>' + nextExam.title + '</strong> — ' + Store.formatDate(nextExam.date, s.lang) + '</p></div>'
+            : '<div class="card"><h3>' + t('upcoming_exam') + '</h3><p>' + t('no_exams') + '</p></div>';
+
+        app.innerHTML =
+            '<div class="page-head">' +
+            '<h1 class="page-title">' + t('nav_exams') + '</h1>' +
+            '<button class="btn btn-primary" id="addExamBtn">+ ' + t('add_exam') + '</button>' +
+            '</div>' +
+            nextExamHtml +
+            '<div class="card"><h3>' + t('upcoming_schedule') + '</h3><p>' + t('no_upcoming_schedule') + '</p></div>' +
+            buildCalendarHtml(Store.getToday(), s);
+
+        document.getElementById('addExamBtn').addEventListener('click', openExamModal);
+    }
+
+    function openExamModal() {
+        var overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML =
+            '<div class="modal">' +
+            '<h3>' + t('add_exam') + '</h3>' +
+            '<label>' + t('exam_title') + '</label>' +
+            '<input id="examTitle" type="text">' +
+            '<label>' + t('exam_date') + '</label>' + '<input id="examDate" type="date">' +
+            '<div class="modal-actions">' +
+            '<button class="btn btn-outline" id="cancelBtn">' + t('cancel') + '</button>' +
+            '<button class="btn btn-primary" id="saveBtn">' + t('save') + '</button>' +
+            '</div>' +
+            '</div>';
+        document.body.appendChild(overlay);
+        overlay.querySelector('#cancelBtn').addEventListener('click', function () { overlay.remove(); });
+        overlay.querySelector('#saveBtn').addEventListener('click', function () {
+            var title = overlay.querySelector('#examTitle').value.trim();
+            var date = overlay.querySelector('#examDate').value;
+            if (!title || !date) return;
+            var list = Store.get('exams', []);
+            list.push({ id: 'e_' + Date.now(), title: title, date: date });
+            Store.set('exams', list);
+            overlay.remove();
+            renderExams();
+        });
+    }
+
+    function buildCalendarHtml(date, s) {
+        var d = new Date(date);
+        var year = d.getFullYear();
+        var month = d.getMonth();
+        var lang = s.lang || 'ar';
+
+        var monthName = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'long', year: 'numeric' }).format(d);
+        var firstDay = new Date(year, month, 1).getDay();
+        var daysInMonth = new Date(year, month + 1, 0).getDate();
+        var startDay = s.weekStart != null ? s.weekStart : 6;
+        var offset = (firstDay - startDay + 7) % 7;
+
+        var headerDays = '';
+        for (var i = 0; i < 7; i++) {
+            var idx = (startDay + i) % 7;
+            headerDays += '<div class="cal-day-head">' + Store.getWeekdayShort(idx, lang) + '</div>';
+        }
+
+        var cells = '';
+        for (var k = 0; k < offset; k++) cells += '<div class="cal-cell empty"></div>';
+
+        var todayIso = Store.toISODate(new Date());
+        for (var day = 1; day <= daysInMonth; day++) {
+            var iso = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+            var isToday = iso === todayIso;
+            cells += '<div class="cal-cell' + (isToday ? ' today' : '') + '">' + Store.formatNumber(day, s.numberStyle) + '</div>';
+        }
+
+        return '<div class="card"><h3>' + monthName + '</h3><div class="cal-grid">' + headerDays + cells + '</div></div>';
+    }
+
+    // ===== NOTES =====
+    function renderNotes() {
+        var app = document.getElementById('app');
+        var notes = Store.get('notes', []);
+        var subjects = Store.get('subjects', []);
+
+        var listHtml = notes.length === 0
+            ? '<div class="card empty"><h3>' + t('no_notes') + '</h3></div>'
+            : notes.map(function (note) {
+                var sub = subjects.filter(function (s) { return s.id === note.subjectId; })[0];
+                return '<div class="card">' +
+                    '<div class="row-between">' +
+                    '<h3>' + note.title + '</h3>' +
+                    '<button class="btn btn-outline btn-sm" data-del-note="' + note.id + '">' + t('delete') + '</button>' +
+                    '</div>' +
+                    (sub ? '<div class="note-meta">' + sub.name + '</div>' : '') +
+                    (note.content ? '<div class="note-content">' + note.content + '</div>' : '') +
+                    '</div>';
+            }).join('');
+
+        app.innerHTML =
+            '<div class="page-head">' +
+            '<h1 class="page-title">' + t('nav_notes') + '</h1>' +
+            '<button class="btn btn-primary" id="addNoteBtn">+ ' + t('add_note') + '</button>' +
+            '</div>' + listHtml;
+
+        document.getElementById('addNoteBtn').addEventListener('click', openNoteModal);
+        app.querySelectorAll('[data-del-note]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var id = btn.getAttribute('data-del-note');
+                Store.set('notes', Store.get('notes', []).filter(function (x) { return x.id !== id; }));
+                renderNotes();
+            });
+        });
+    }
+
+    function openNoteModal() {
+        var subjects = Store.get('subjects', []);
+        var subjectOptions = '<option value="">' + t('no_subject') + '</option>' +
+            subjects.map(function (s) { return '<option value="' + s.id + '">' + s.name + '</option>'; }).join(''); var overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML =
+            '<div class="modal">' +
+            '<h3>' + t('add_note') + '</h3>' +
+            '<label>' + t('note_title') + '</label>' +
+            '<input id="noteTitle" type="text">' +
+            '<label>' + t('note_subject') + '</label>' +
+            '<select id="noteSubject">' + subjectOptions + '</select>' +
+            '<label>' + t('note_content') + '</label>' +
+            '<textarea id="noteContent"></textarea>' +
+            '<div class="modal-actions">' +
+            '<button class="btn btn-outline" id="cancelBtn">' + t('cancel') + '</button>' +
+            '<button class="btn btn-primary" id="saveBtn">' + t('save') + '</button>' +
+            '</div>' +
+            '</div>';
+        document.body.appendChild(overlay);
+        overlay.querySelector('#cancelBtn').addEventListener('click', function () { overlay.remove(); });
+        overlay.querySelector('#saveBtn').addEventListener('click', function () {
+            var title = overlay.querySelector('#noteTitle').value.trim();
+            if (!title) return;
+            var list = Store.get('notes', []);
+            list.push({
+                id: 'n_' + Date.now(),
+                title: title,
+                subjectId: overlay.querySelector('#noteSubject').value,
+                content: overlay.querySelector('#noteContent').value
+            });
+            Store.set('notes', list);
+            overlay.remove();
+            renderNotes();
+        });
+    }
+
+    // ===== TIMER =====
+    var timerState = { mode: 'focus', duration: 25 * 60, remaining: 25 * 60, running: false, intervalId: null, subjectId: '' };
+
+    function renderTimer() {
+        var app = document.getElementById('app');
+        var subjects = Store.get('subjects', []);
+        var options = '<option value="">' + t('select_subject') + '</option>' +
+            subjects.map(function (sub) {
+                return '<option value="' + sub.id + '"' + (timerState.subjectId === sub.id ? ' selected' : '') + '>' + sub.name + '</option>';
+            }).join('');
+
+        app.innerHTML =
+            '<h1 class="page-title">' + t('nav_timer') + '</h1>' +
+            '<div class="card timer-card">' +
+            '<div class="timer-modes">' +
+            '<button class="mode-btn' + (timerState.mode === 'focus' ? ' active' : '') + '" data-mode="focus">' + t('focus') + '</button>' +
+            '<button class="mode-btn' + (timerState.mode === 'short' ? ' active' : '') + '" data-mode="short">' + t('short_break') + '</button>' +
+            '<button class="mode-btn' + (timerState.mode === 'long' ? ' active' : '') + '" data-mode="long">' + t('long_break') + '</button>' +
+            '</div>' +
+            '<div class="timer-circle" id="timerDisplay">' + formatTime(timerState.remaining) + '</div>' +
+            '<div class="timer-controls">' +
+            '<button class="btn btn-primary" id="timerToggleBtn">' + (timerState.running ? t('pause') : t('start')) + '</button>' +
+            '<button class="btn btn-outline" id="timerResetBtn">' + t('reset') + '</button>' +
+            '</div>' +
+            '<label>' + t('select_subject') + '</label>' +
+            '<select id="timerSubject">' + options + '</select>' +
+            '<div class="timer-durations">' +
+            '<button class="btn btn-outline btn-sm" data-dur="25">25</button>' +
+            '<button class="btn btn-outline btn-sm" data-dur="45">45</button>' +
+            '<button class="btn btn-outline btn-sm" data-dur="60">60</button>' +
+            '</div>' +
+            '</div>';
+
+        app.querySelectorAll('.mode-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var mode = btn.getAttribute('data-mode');
+                timerState.mode = mode;
+                timerState.duration = mode === 'focus' ? 25 * 60 : mode === 'short' ? 5 * 60 : 15 * 60;
+                timerState.remaining = timerState.duration;
+                stopTimer();
+                renderTimer();
+            });
+        });
+        app.querySelectorAll('[data-dur]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var mins = parseInt(btn.getAttribute('data-dur'), 10);
+                timerState.duration = mins * 60;
+                timerState.remaining = mins * 60;
+                stopTimer();
+                renderTimer();
+            });
+        });
+        document.getElementById('timerSubject').addEventListener('change', function (e) { timerState.subjectId = e.target.value; });
+        document.getElementById('timerToggleBtn').addEventListener('click', function () {
+            if (timerState.running) stopTimer(); else startTimer();
+            renderTimer();
+        });
+        document.getElementById('timerResetBtn').addEventListener('click', function () {
+            stopTimer();
+            timerState.remaining = timerState.duration;
+            renderTimer();
+        });
+    }
+
+    function formatTime(sec) {
+        var m = Math.floor(sec / 60);
+        var s = sec % 60;
+        return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function startTimer() {
+        if (timerState.running) return;
+        timerState.running = true;
+        timerState.intervalId = setInterval(function () {
+            timerState.remaining--;
+            var disp = document.getElementById('timerDisplay');
+            if (disp) disp.textContent = formatTime(timerState.remaining);
+            if (timerState.remaining <= 0) {
+                stopTimer();
+                playTone();
+                saveSession();
+                alert(t('session_done'));
+                renderTimer();
+            }
+        }, 1000);
+    }
+
+    function stopTimer() {
+        timerState.running = false;
+        if (timerState.intervalId) { clearInterval(timerState.intervalId); timerState.intervalId = null; }
+    }
+
+    function saveSession() {
+        var today = Store.toISODate(Store.getToday());
+        var sessions = Store.get('sessions', []);
+        sessions.push({ id: 'ses_' + Date.now(), date: today, minutes: Math.round(timerState.duration / 60), subjectId: timerState.subjectId || null });
+        Store.set('sessions', sessions);
+    }
+
+    function playTone() {
+        try {
+            var ctx = new (window.AudioContext || window.webkitAudioContext)();
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = 660;
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            gain.gain.setValueAtTime(0.001, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.2);
+            osc.start();
+            osc.stop(ctx.currentTime + 1.2);
+        } catch (e) { }
+    }
+
+    // ===== PLANNER =====
+    function renderPlanner() {
+        var app = document.getElementById('app');
+        var sessions = Store.get('sessions', []).filter(function (s) { return s.planned; });
+        var today = Store.toISODate(Store.getToday());
+        var upcoming = sessions.filter(function (x) { return x.date >= today; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+
+        var listHtml = upcoming.length === 0
+            ? '<div class="card empty"><h3>' + t('no_sessions') + '</h3></div>'
+            : upcoming.map(function (x) {
+                return '<div class="card"><div class="row-between">' +
+                    '<strong>' + (x.subjectId ? getSubjectName(x.subjectId) : t('no_subject')) + '</strong>' +
+                    '<span>' + x.date + ' ' + (x.time || '') + '</span>' +
+                    '</div></div>';
+            }).join('');
+
+        app.innerHTML =
+            '<div class="page-head">' +
+            '<h1 class="page-title">' + t('nav_planner') + '</h1>' +
+            '<button class="btn btn-primary" id="addPlanBtn">+ ' + t('add_session') + '</button>' +
+            '</div>' +
+            '<div class="card"><h3>' + t('upcoming_sessions') + '</h3>' + listHtml + '</div>';
+
+        document.getElementById('addPlanBtn').addEventListener('click', openPlanModal);
+    }
+
+    function getSubjectName(id) {
+        var subjects = Store.get('subjects', []);
+        var found = subjects.filter(function (s) { return s.id === id; })[0];
+        return found ? found.name : t('no_subject');
+    } function openPlanModal() {
+        var subjects = Store.get('subjects', []);
+        var options = '<option value="">' + t('no_subject') + '</option>' +
+            subjects.map(function (s) { return '<option value="' + s.id + '">' + s.name + '</option>'; }).join('');
+
+        var overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML =
+            '<div class="modal">' +
+            '<h3>' + t('add_session') + '</h3>' +
+            '<label>' + t('session_date') + '</label>' +
+            '<input id="planDate" type="date">' +
+            '<label>' + t('session_time') + '</label>' +
+            '<input id="planTime" type="time">' +
+            '<label>' + t('session_subject') + '</label>' +
+            '<select id="planSubject">' + options + '</select>' +
+            '<div class="modal-actions">' +
+            '<button class="btn btn-outline" id="cancelBtn">' + t('cancel') + '</button>' +
+            '<button class="btn btn-primary" id="saveBtn">' + t('save') + '</button>' +
+            '</div>' +
+            '</div>';
+        document.body.appendChild(overlay);
+        overlay.querySelector('#cancelBtn').addEventListener('click', function () { overlay.remove(); });
+        overlay.querySelector('#saveBtn').addEventListener('click', function () {
+            var date = overlay.querySelector('#planDate').value;
+            if (!date) return;
+            var list = Store.get('sessions', []);
+            list.push({
+                id: 'ses_' + Date.now(),
+                planned: true,
+                date: date,
+                time: overlay.querySelector('#planTime').value,
+                subjectId: overlay.querySelector('#planSubject').value || null,
+                minutes: 0
+            });
+            Store.set('sessions', list);
+            overlay.remove();
+            renderPlanner();
+        });
+    }
+
+    // ===== STATS =====
+    var statsPeriod = 'day';
+
+    function renderStats() {
+        var app = document.getElementById('app');
+        var s = Store.getSettings();
+        var allSessions = Store.get('sessions', []).filter(function (x) { return !x.planned; });
+        var now = Store.getToday();
+        var filtered = filterByPeriod(allSessions, now, statsPeriod);
+        var totalMinutes = filtered.reduce(function (sum, x) { return sum + (x.minutes || 0); }, 0);
+        var totalCount = filtered.length;
+
+        var subjects = Store.get('subjects', []);
+        var perSubject = {};
+        subjects.forEach(function (sub) { perSubject[sub.id] = 0; });
+        filtered.forEach(function (x) {
+            if (x.subjectId && perSubject.hasOwnProperty(x.subjectId)) perSubject[x.subjectId] += (x.minutes || 0);
+        });
+
+        var most = null, least = null;
+        subjects.forEach(function (sub) {
+            if (most === null || perSubject[sub.id] > perSubject[most.id]) most = sub;
+            if (least === null || perSubject[sub.id] < perSubject[least.id]) least = sub;
+        });
+
+        var perSubjectHtml = subjects.length === 0
+            ? '<p>' + t('none_yet') + '</p>'
+            : subjects.map(function (sub) {
+                return '<div class="report-row"><span>' + sub.name + '</span><span>' + Store.formatNumber(perSubject[sub.id], s.numberStyle) + ' ' + t('minutes') + '</span></div>';
+            }).join('');
+
+        app.innerHTML =
+            '<h1 class="page-title">' + t('nav_stats') + '</h1>' +
+            '<div class="tabs-bar">' +
+            '<button class="tab-btn' + (statsPeriod === 'day' ? ' active' : '') + '" data-period="day">' + t('stats_day') + '</button>' +
+            '<button class="tab-btn' + (statsPeriod === 'week' ? ' active' : '') + '" data-period="week">' + t('stats_week') + '</button>' +
+            '<button class="tab-btn' + (statsPeriod === 'month' ? ' active' : '') + '" data-period="month">' + t('stats_month') + '</button>' +
+            '</div>' +
+            '<div class="stat-grid">' +
+            '<div class="stat-box"><div class="stat-num">' + Store.formatNumber(totalMinutes, s.numberStyle) + '</div><div class="stat-lbl">' + t('study_time') + ' (' + t('minutes') + ')</div></div>' + '<div class="stat-box"><div class="stat-num">' + Store.formatNumber(totalCount, s.numberStyle) + '</div><div class="stat-lbl">' + t('focus_sessions') + '</div></div>' +
+            '</div>' +
+            '<div class="card">' +
+            '<h3>' + t('study_report') + '</h3>' +
+            '<div class="report-row"><span>' + t('total_time') + '</span><span>' + Store.formatNumber(totalMinutes, s.numberStyle) + ' ' + t('minutes') + '</span></div>' +
+            '<div class="report-row"><span>' + t('completed_sessions') + '</span><span>' + Store.formatNumber(totalCount, s.numberStyle) + '</span></div>' +
+            '<div class="report-row"><span>' + t('most_studied') + '</span><span>' + (most && perSubject[most.id] > 0 ? most.name : '—') + '</span></div>' +
+            '<div class="report-row"><span>' + t('least_studied') + '</span><span>' + (least && subjects.length > 0 ? least.name : '—') + '</span></div>' +
+            '</div>' +
+            '<div class="card">' +
+            '<h3>' + t('time_per_subject') + '</h3>' +
+            perSubjectHtml +
+            '</div>';
+
+        app.querySelectorAll('.tab-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                statsPeriod = btn.getAttribute('data-period');
+                renderStats();
+            });
+        });
+    }
+
+    function filterByPeriod(sessions, today, period) {
+        var start, end;
+        if (period === 'day') {
+            var iso = Store.toISODate(today);
+            return sessions.filter(function (x) { return x.date === iso; });
+        } else if (period === 'week') {
+            start = new Date(today);
+            start.setDate(start.getDate() - 6);
+            end = today;
+        } else {
+            start = new Date(today.getFullYear(), today.getMonth(), 1);
+            end = today;
+        }
+        var startIso = Store.toISODate(start);
+        var endIso = Store.toISODate(end);
+        return sessions.filter(function (x) { return x.date >= startIso && x.date <= endIso; });
+    }
+
+    // ===== SETTINGS =====
+    var settingsTab = 'profile';
+
+    function renderSettings() {
+        var app = document.getElementById('app');
+        var s = Store.getSettings();
+
+        var tabsHtml =
+            '<div class="settings-tabs">' +
+            '<button class="settings-tab' + (settingsTab === 'profile' ? ' active' : '') + '" data-stab="profile">' + t('settings_profile') + '</button>' +
+            '<button class="settings-tab' + (settingsTab === 'preferences' ? ' active' : '') + '" data-stab="preferences">' + t('settings_preferences') + '</button>' +
+            '<button class="settings-tab' + (settingsTab === 'study' ? ' active' : '') + '" data-stab="study">' + t('settings_study') + '</button>' +
+            '<button class="settings-tab' + (settingsTab === 'data' ? ' active' : '') + '" data-stab="data">' + t('settings_data') + '</button>' +
+            '</div>';
+
+        var contentHtml = '';
+        if (settingsTab === 'profile') {
+            contentHtml =
+                '<div class="card">' +
+                '<div class="row-between" style="margin-bottom:12px"><div><h3 style="margin:0">' + t('settings_profile') + '</h3><div class="hint">' + t('profile_saved_local') + '</div></div><div class="avatar" style="width:48px;height:48px;border-radius:50%">' + (s.name ? s.name.charAt(0).toUpperCase() : 'E') + '</div></div>' +
+                '<label>' + t('name_label') + '</label>' +
+                '<input class="settings-input" id="setName" type="text" value="' + (s.name || '') + '">' +
+                '</div>' +
+                '<div class="card">' +
+                '<h3>' + t('account') + '</h3>' +
+                '<p class="hint">' + t('account_hint') + '</p>' +
+                '<div class="pill-group">' +
+                '<button class="btn btn-primary" disabled>' + t('create_account') + '</button>' +
+                '<button class="btn btn-outline" disabled>' + t('sign_in') + '</button>' +
+                '</div>' +
+                '</div>';
+        } else if (settingsTab === 'preferences') {
+            contentHtml =
+                '<div class="card">' + '<h3>' + t('appearance') + '</h3>' +
+                '<p class="hint">' + t('appearance_hint') + '</p>' +
+                '<div class="pill-group">' +
+                '<button class="pill' + (s.theme === 'light' ? ' active' : '') + '" data-theme-set="light">' + t('light') + '</button>' +
+                '<button class="pill' + (s.theme === 'dark' ? ' active' : '') + '" data-theme-set="dark">' + t('dark') + '</button>' +
+                '<button class="pill' + (s.theme === 'system' ? ' active' : '') + '" data-theme-set="system">' + t('system') + '</button>' +
+                '</div>' +
+                '</div>' +
+                '<div class="card">' +
+                '<h3>' + t('language') + '</h3>' +
+                '<p class="hint">' + t('language_hint') + '</p>' +
+                '<div class="pill-group">' +
+                '<button class="pill' + (s.lang === 'ar' ? ' active' : '') + '" data-lang-set="ar">' + t('arabic') + '</button>' +
+                '<button class="pill' + (s.lang === 'en' ? ' active' : '') + '" data-lang-set="en">' + t('english') + '</button>' +
+                '</div>' +
+                '</div>' +
+                '<div class="card">' +
+                '<h3>' + t('numbers') + '</h3>' +
+                '<p class="hint">' + t('numbers_hint') + '</p>' +
+                '<div class="pill-group">' +
+                '<button class="pill' + (s.numberStyle === 'latin' ? ' active' : '') + '" data-num-set="latin">123</button>' +
+                '<button class="pill' + (s.numberStyle === 'arabic' ? ' active' : '') + '" data-num-set="arabic">۱۲۳</button>' +
+                '</div>' +
+                '</div>' +
+                '<div class="card">' +
+                '<h3>' + t('week_start') + '</h3>' +
+                '<p class="hint">' + t('week_start_hint') + '</p>' +
+                '<div class="pill-group">' +
+                '<button class="pill' + (s.weekStart === 6 ? ' active' : '') + '" data-week-set="6">' + t('saturday') + '</button>' +
+                '<button class="pill' + (s.weekStart === 0 ? ' active' : '') + '" data-week-set="0">' + t('sunday') + '</button>' +
+                '<button class="pill' + (s.weekStart === 1 ? ' active' : '') + '" data-week-set="1">' + t('monday') + '</button>' +
+                '</div>' +
+                '</div>';
+        } else if (settingsTab === 'study') {
+            contentHtml =
+                '<div class="card">' +
+                '<div class="switch-row"><div><h4 style="margin:0">' + t('break_hours') + '</h4><p class="hint" style="margin:4px 0 0">' + t('break_hours_hint') + '</p></div>' +
+                '<label class="switch"><input type="checkbox" id="setBreakHours" ' + (s.showBreakHours ? 'checked' : '') + '><span class="slider"></span></label>' +
+                '</div>' +
+                '</div>' +
+                '<div class="card">' +
+                '<h4 style="margin:0 0 4px">' + t('daily_goal') + '</h4>' +
+                '<p class="hint">' + t('daily_goal_hint') + '</p>' +
+                '<input class="settings-input" id="setDailyGoal" type="number" min="0" value="' + (s.dailyGoal || 0) + '">' +
+                '</div>' +
+                '<div class="card">' +
+                '<div class="switch-row"><div><h4 style="margin:0">' + t('sound_alerts') + '</h4></div>' +
+                '<label class="switch"><input type="checkbox" id="setSoundEnabled" ' + (s.soundEnabled ? 'checked' : '') + '><span class="slider"></span></label>' +
+                '</div>' +
+                '</div>' +
+                '<div class="card">' +
+                '<h4 style="margin:0 0 8px">' + t('alert_tone') + '</h4>' +
+                '<div class="pill-group">' +
+                '<button class="pill' + (s.soundTone === 'calm' ? ' active' : '') + '" data-tone-set="calm">' + t('tone_calm') + '</button>' +
+                '<button class="pill' + (s.soundTone === 'bell' ? ' active' : '') + '" data-tone-set="bell">' + t('tone_bell') + '</button>' +
+                '<button class="pill' + (s.soundTone === 'energetic' ? ' active' : '') + '" data-tone-set="energetic">' + t('tone_energetic') + '</button>' + '<button class="pill' + (s.soundTone === 'harp' ? ' active' : '') + '" data-tone-set="harp">' + t('tone_harp') + '</button>' +
+                '</div>' +
+                '</div>' +
+                '<div class="card">' +
+                '<div class="switch-row"><div><h4 style="margin:0">' + t('ring_locked') + '</h4><p class="hint" style="margin:4px 0 0">' + t('ring_locked_hint') + '</p></div>' +
+                '<label class="switch"><input type="checkbox" id="setRingLocked" ' + (s.ringLocked ? 'checked' : '') + '><span class="slider"></span></label>' +
+                '</div>' +
+                '</div>';
+        } else {
+            contentHtml =
+                '<div class="card">' +
+                '<h3>' + t('data_location') + '</h3>' +
+                '<p class="hint">' + t('data_location_hint') + '</p>' +
+                '</div>' +
+                '<div class="danger-box">' +
+                '<h4>' + t('danger_zone') + '</h4>' +
+                '<p class="hint">' + t('clear_data_hint') + '</p>' +
+                '<button class="btn-danger" id="clearDataBtn">' + t('clear_data_btn') + '</button>' +
+                '</div>';
+        }
+
+        app.innerHTML =
+            '<h1 class="page-title">' + t('nav_settings') + '</h1>' +
+            tabsHtml + contentHtml;
+
+        app.querySelectorAll('.settings-tab').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                settingsTab = btn.getAttribute('data-stab');
+                renderSettings();
+            });
+        });
+
+        var nameInput = document.getElementById('setName');
+        if (nameInput) {
+            nameInput.addEventListener('change', function () {
+                Store.saveSettings({ name: nameInput.value.trim() || 'E' });
+            });
+        }
+
+        app.querySelectorAll('[data-theme-set]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var val = btn.getAttribute('data-theme-set');
+                Store.saveSettings({ theme: val });
+                applyTheme(val);
+                renderSettings();
+            });
+        });
+        app.querySelectorAll('[data-lang-set]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var val = btn.getAttribute('data-lang-set');
+                Store.saveSettings({ lang: val });
+                I18n.setLang(val);
+                renderSettings();
+            });
+        });
+        app.querySelectorAll('[data-num-set]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                Store.saveSettings({ numberStyle: btn.getAttribute('data-num-set') });
+                renderSettings();
+            });
+        });
+        app.querySelectorAll('[data-week-set]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                Store.saveSettings({ weekStart: parseInt(btn.getAttribute('data-week-set'), 10) });
+                renderSettings();
+            });
+        });
+
+        var breakToggle = document.getElementById('setBreakHours');
+        if (breakToggle) breakToggle.addEventListener('change', function () { Store.saveSettings({ showBreakHours: breakToggle.checked }); });
+        var goalInput = document.getElementById('setDailyGoal');
+        if (goalInput) goalInput.addEventListener('change', function () { Store.saveSettings({ dailyGoal: parseInt(goalInput.value || 0, 10) }); });
+        var soundToggle = document.getElementById('setSoundEnabled');
+        if (soundToggle) soundToggle.addEventListener('change', function () { Store.saveSettings({ soundEnabled: soundToggle.checked }); });
+        var ringToggle = document.getElementById('setRingLocked');
+        if (ringToggle) ringToggle.addEventListener('change', function () { Store.saveSettings({ ringLocked: ringToggle.checked }); });
+        app.querySelectorAll('[data-tone-set]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                Store.saveSettings({ soundTone: btn.getAttribute('data-tone-set') });
+                renderSettings();
+            });
+        });
+
+        var clearBtn = document.getElementById('clearDataBtn');
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function () {
+                if (confirm(t('confirm_clear'))) {
+                    Store.clearAll();
+                    Store.ensureSeed();
+                    location.hash = '#/';
+                    location.reload();
+                }
+            });
+        }
+    } function renderPrivacy() {
+        var app = document.getElementById('app');
+        if (!app) return;
+        app.innerHTML =
+            '<h1 class="page-title">' + t('privacy') + '</h1>' +
+            '<div class="card"><p>Your data is stored locally on this device only.</p></div>';
+    }
+
+    Store.subscribe(function (key) {
+        if (key === 'settings' || key === '*') {
+            var s = Store.getSettings();
+            I18n.setLang(s.lang);
+            applyTheme(s.theme);
+            route();
+        }
+    });
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', route);
+    } else {
+        route();
+    }
+})();
