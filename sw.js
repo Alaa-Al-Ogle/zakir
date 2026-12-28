@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zakir-v5';
+const CACHE_NAME = 'zakir-v6';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const ASSETS = [
   './',
@@ -10,6 +10,7 @@ const ASSETS = [
   './app.js',
   './account.js',
   './features.js',
+  './products.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png'

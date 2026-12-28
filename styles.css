@@ -934,3 +934,14 @@ html[dir="rtl"] .side-nav {
 .devices-title { margin: 16px 0 6px; }
 .device-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #e3ece6; }
 .device-now { font-size: .75rem; background: #e3f3e8; color: #1b6b3a; border-radius: 999px; padding: 2px 8px; }
+
+/* Products page */
+.product-list { display: grid; gap: 12px; margin-top: 12px; }
+.product-card { display: grid; gap: 8px; }
+.product-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.product-kind { font-size: 0.85rem; opacity: 0.75; }
+.product-desc { margin: 0; white-space: pre-wrap; }
+.product-foot { display: flex; justify-content: space-between; align-items: center; }
+.product-price { font-weight: 700; }
+.form-grid { display: grid; gap: 10px; }
+.form-grid label { display: grid; gap: 4px; }
