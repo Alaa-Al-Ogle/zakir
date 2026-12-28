@@ -2,7 +2,7 @@ const translations = {
     ar: {
         brand: 'ذاكر',
         nav_home: 'الرئيسية',
-        nav_week: 'الجدول الأسبوعي',
+        nav_week: 'خطة الأسبوع',
         nav_cards: 'البطاقات',
         nav_search: 'بحث',
         nav_subjects: 'المواد',
@@ -145,7 +145,7 @@ const translations = {
     en: {
         brand: 'Zakir',
         nav_home: 'Home',
-        nav_week: 'Weekly plan',
+        nav_week: 'Week plan',
         nav_cards: 'Flashcards',
         nav_search: 'Search',
         nav_subjects: 'My Subjects',

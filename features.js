@@ -3,10 +3,10 @@
 (function () {
   var DICT = {
     ar: {
-      nav_week: 'الجدول الأسبوعي', nav_search: 'بحث', nav_cards: 'البطاقات',
-      week_title: 'الجدول الأسبوعي', prev: '→ السابق', next: 'التالي ←', this_week: 'هذا الأسبوع',
-      pick_subject: 'اختر مادة', or_type: 'أو اكتب اسماً', add_row: 'إضافة سطر',
-      week_study: 'وقت الدراسة هذا الأسبوع', minutes: 'دقيقة', no_rows: 'أضف مادة ليبدأ الجدول.',
+      nav_week: 'خطة الأسبوع', nav_search: 'بحث', nav_cards: 'البطاقات',
+      week_title: 'خطة الأسبوع', prev: '→ السابق', next: 'التالي ←', this_week: 'هذا الأسبوع',
+      add_row: 'إضافة سطر',
+      minutes: 'دقيقة', no_rows: 'اضغط "إضافة سطر" وابدأ تسجيل ما درسته كل يوم.',
       search_title: 'بحث', search_ph: 'ابحث في المواد والملخصات والمهام والاختبارات...', no_results: 'لا توجد نتائج.',
       cards_title: 'بطاقات المراجعة', cards_due: 'بطاقات مستحقة اليوم', cards_none: 'لا توجد بطاقات مستحقة الآن.',
       show_answer: 'أظهر الجواب', knew: 'عرفتها', didnt: 'ما عرفتها', cards_empty: 'أضف بطاقة من الملخصات أو من هنا.',
@@ -23,10 +23,10 @@
       delete: 'حذف', save: 'حفظ', cancel: 'إلغاء', close: 'إغلاق', loading: 'جاري التحميل...'
     },
     en: {
-      nav_week: 'Weekly plan', nav_search: 'Search', nav_cards: 'Flashcards',
-      week_title: 'Weekly plan', prev: '→ Previous', next: 'Next ←', this_week: 'This week',
-      pick_subject: 'Pick a subject', or_type: 'or type a name', add_row: 'Add row',
-      week_study: 'Study time this week', minutes: 'min', no_rows: 'Add a subject to start the table.',
+      nav_week: 'Week plan', nav_search: 'Search', nav_cards: 'Flashcards',
+      week_title: 'Week plan', prev: '→ Previous', next: 'Next ←', this_week: 'This week',
+      add_row: 'Add row',
+      minutes: 'min', no_rows: 'Press "Add row" to start logging what you studied each day.',
       search_title: 'Search', search_ph: 'Search subjects, summaries, tasks and exams...', no_results: 'No results.',
       cards_title: 'Flashcards', cards_due: 'Cards due today', cards_none: 'No cards due right now.',
       show_answer: 'Show answer', knew: 'Knew it', didnt: 'Missed it', cards_empty: 'Add a card from a summary or here.',
@@ -70,7 +70,7 @@
     return found;
   }
 
-  // ===== WEEKLY PLAN =====
+  // ===== WEEK BOARD: 7 day columns, rows added with a button =====
   var weekAnchor = null;
 
   function renderWeek() {
@@ -78,61 +78,44 @@
     if (!weekAnchor) weekAnchor = weekStartOf(Store.getToday());
     var key = 'week_' + iso(weekAnchor);
     var plan = Store.get(key, { rows: [] });
-    var subjects = Store.get('subjects', []);
     var days = DAYS[lang()];
+    var today = iso(Store.getToday());
 
-    var head = '<tr><th class="wk-corner"></th>' + days.map(function (d, i) {
-      return '<th>' + d + '<span class="wk-date">' + num(addDays(weekAnchor, i).getDate()) + '</span></th>';
+    var head = '<tr>' + days.map(function (d, i) {
+      var day = addDays(weekAnchor, i);
+      return '<th class="' + (iso(day) === today ? 'wk-today' : '') + '">' + d +
+        '<span class="wk-date">' + num(day.getDate()) + '</span></th>';
     }).join('') + '</tr>';
 
     var body = plan.rows.map(function (row, ri) {
-      return '<tr><th class="wk-subject"><span>' + esc(row.label) + '</span>' +
-        '<button class="wk-x" type="button" data-wk-del="' + ri + '" aria-label="' + tr('delete') + '">✕</button></th>' +
-        row.cells.map(function (c, ci) {
-          return '<td><input class="wk-cell" data-wk-cell="' + ri + '-' + ci + '" value="' + esc(c) + '"></td>';
-        }).join('') + '</tr>';
+      return '<tr>' + row.cells.map(function (c, ci) {
+        return '<td><textarea class="wk-cell" rows="2" aria-label="' + esc(days[ci]) + '" data-wk-cell="' + ri + '-' + ci + '">' + esc(c) + '</textarea>' +
+          (ci === 0 ? '<button class="wk-x" type="button" data-wk-del="' + ri + '" aria-label="' + tr('delete') + '">✕</button>' : '') + '</td>';
+      }).join('') + '</tr>';
     }).join('');
-
-    var minutes = Store.get('sessions', []).filter(function (x) { return !x.planned; });
-    var perDay = [];
-    for (var i = 0; i < 7; i++) {
-      var day = iso(addDays(weekAnchor, i));
-      perDay.push(minutes.filter(function (x) { return x.date === day; }).reduce(function (a, x) { return a + (x.minutes || 0); }, 0));
-    }
-    var max = Math.max(1, Math.max.apply(null, perDay));
-    var bars = perDay.map(function (v, i) {
-      return '<div class="wk-bar-col"><div class="wk-bar-val">' + num(v) + '</div>' +
-        '<div class="wk-bar" style="height:' + Math.round(v / max * 100) + '%"></div><div class="wk-bar-lbl">' + days[i] + '</div></div>';
-    }).join('');
-
-    var options = '<option value="">' + tr('pick_subject') + '</option>' +
-      subjects.map(function (s) { return '<option value="' + esc(s.name) + '">' + esc(s.name) + '</option>'; }).join('');
 
     app.innerHTML =
       '<h1 class="page-title">' + tr('week_title') + '</h1>' +
       '<div class="week-nav"><button class="btn btn-outline btn-sm" id="wkPrev" type="button">' + tr('prev') + '</button>' +
       '<span>' + esc(Store.formatDate(iso(weekAnchor), I18n.getLang())) + '</span>' +
       '<button class="btn btn-outline btn-sm" id="wkNext" type="button">' + tr('next') + '</button></div>' +
-      '<div class="card wk-card"><div class="wk-scroll"><table class="wk-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
-      (plan.rows.length ? '' : '<p class="hint">' + tr('no_rows') + '</p>') +
-      '<div class="wk-add"><select id="wkPick">' + options + '</select>' +
-      '<input id="wkLabel" type="text" placeholder="' + tr('or_type') + '">' +
-      '<button class="btn btn-primary btn-sm" id="wkAdd" type="button">' + tr('add_row') + '</button></div></div>' +
-      '<div class="card"><h3>' + tr('week_study') + '</h3><div class="wk-chart">' + bars + '</div></div>';
+      '<div class="card wk-board">' +
+      '<div class="wk-scroll"><table class="wk-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+      (plan.rows.length ? '' : '<p class="hint wk-empty">' + tr('no_rows') + '</p>') +
+      '<button class="btn btn-primary btn-block" id="wkAdd" type="button">+ ' + tr('add_row') + '</button>' +
+      '</div>';
 
     document.getElementById('wkPrev').addEventListener('click', function () { weekAnchor = addDays(weekAnchor, -7); renderWeek(); });
     document.getElementById('wkNext').addEventListener('click', function () { weekAnchor = addDays(weekAnchor, 7); renderWeek(); });
     document.getElementById('wkAdd').addEventListener('click', function () {
-      var label = document.getElementById('wkLabel').value.trim() || document.getElementById('wkPick').value.trim();
-      if (!label) return;
-      plan.rows.push({ id: 'r' + Date.now(), label: label.slice(0, 80), cells: ['', '', '', '', '', '', ''] });
+      plan.rows.push({ id: 'r' + Date.now(), cells: ['', '', '', '', '', '', ''] });
       Store.set(key, plan);
       renderWeek();
     });
-    app.querySelectorAll('[data-wk-cell]').forEach(function (inp) {
-      inp.addEventListener('change', function () {
-        var parts = inp.getAttribute('data-wk-cell').split('-');
-        plan.rows[Number(parts[0])].cells[Number(parts[1])] = inp.value.slice(0, 200);
+    app.querySelectorAll('[data-wk-cell]').forEach(function (box) {
+      box.addEventListener('change', function () {
+        var parts = box.getAttribute('data-wk-cell').split('-');
+        plan.rows[Number(parts[0])].cells[Number(parts[1])] = box.value.slice(0, 500);
         Store.set(key, plan);
       });
     });
