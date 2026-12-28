@@ -236,6 +236,39 @@
         }).join('');
     }
 
+    // Subject tabs. Related tabs go in a group: the group button opens its own row of tabs.
+    // To add a tab, add an entry here; to group tabs, put them under a {group, children} entry.
+    var groupOpen = {};
+    function subjectTabsConfig() {
+        return [
+            { key: 'pdf', label: tp('tab_pdf') },
+            { key: 'videos', label: tp('tab_videos') }
+            // مثال لمجموعة: { group: 'المراجعة', children: [ { key: 'cards', label: '...' }, ... ] }
+        ];
+    }
+    function tabBarHtml(subId, active) {
+        var cfg = subjectTabsConfig();
+        var top = '';
+        var sub = '';
+        cfg.forEach(function (item) {
+            if (item.group) {
+                var gk = subId + ':' + item.group;
+                var inside = item.children.some(function (c) { return c.key === active; });
+                var open = groupOpen[gk] || inside;
+                top += '<button class="tab-btn' + (inside ? ' active' : '') + '" data-tgroup="' + esc(gk) + '">' +
+                    esc(item.group) + ' ' + (open ? '▴' : '▾') + '</button>';
+                if (open) {
+                    sub += '<div class="tabs-bar tabs-sub">' + item.children.map(function (c) {
+                        return '<button class="tab-btn' + (c.key === active ? ' active' : '') + '" data-stab-sub="' + subId + '" data-tab="' + c.key + '">' + esc(c.label) + '</button>';
+                    }).join('') + '</div>';
+                }
+            } else {
+                top += '<button class="tab-btn' + (item.key === active ? ' active' : '') + '" data-stab-sub="' + subId + '" data-tab="' + item.key + '">' + esc(item.label) + '</button>';
+            }
+        });
+        return '<div class="tabs-bar">' + top + '</div>' + sub;
+    }
+
     function renderSubjects() {
         var app = document.getElementById('app');
         var subjects = Store.get('subjects', []);
@@ -245,8 +278,8 @@
         var listHtml = subjects.length === 0
             ? '<div class="card empty"><h3>' + t('no_subjects') + '</h3><p>' + t('no_subjects_hint') + '</p></div>'
             : subjects.map(function (sub) {
-                var tab = subjectTab[sub.id] === 'videos' ? 'videos' : 'pdf';
-                var body = tab === 'pdf' ? pdfListHtml(sub, files) : videoListHtml(sub, videos);
+                var tab = subjectTab[sub.id] || 'pdf';
+                var body = tab === 'videos' ? videoListHtml(sub, videos) : pdfListHtml(sub, files);
                 var actions = tab === 'pdf'
                     ? '<button class="btn btn-outline btn-sm" data-add-file="' + sub.id + '">+ ' + tp('add_file') + '</button>'
                     : '<button class="btn btn-outline btn-sm" data-add-video="' + sub.id + '">+ ' + tp('add_video') + '</button>' +
@@ -256,10 +289,7 @@
                     '<h3>' + esc(sub.name) + '</h3>' +
                     '<button class="btn btn-outline btn-sm" data-del-subject="' + sub.id + '">' + t('delete') + '</button>' +
                     '</div>' +
-                    '<div class="tabs-bar">' +
-                    '<button class="tab-btn' + (tab === 'pdf' ? ' active' : '') + '" data-stab-sub="' + sub.id + '" data-tab="pdf">' + tp('tab_pdf') + '</button>' +
-                    '<button class="tab-btn' + (tab === 'videos' ? ' active' : '') + '" data-stab-sub="' + sub.id + '" data-tab="videos">' + tp('tab_videos') + '</button>' +
-                    '</div>' +
+                    tabBarHtml(sub.id, tab) +
                     '<div class="subject-actions">' + actions + '</div>' +
                     '<div class="subject-files">' + body + '</div>' +
                     '</div>';
@@ -276,6 +306,13 @@
         app.querySelectorAll('[data-stab-sub]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 subjectTab[btn.getAttribute('data-stab-sub')] = btn.getAttribute('data-tab');
+                renderSubjects();
+            });
+        });
+        app.querySelectorAll('[data-tgroup]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var k = btn.getAttribute('data-tgroup');
+                groupOpen[k] = !groupOpen[k];
                 renderSubjects();
             });
         });
