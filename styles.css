@@ -945,3 +945,6 @@ html[dir="rtl"] .side-nav {
 .product-price { font-weight: 700; }
 .form-grid { display: grid; gap: 10px; }
 .form-grid label { display: grid; gap: 4px; }
+
+/* Tab groups: a group button opens its own row of tabs */
+.tabs-sub { margin-top: -6px; background: var(--green-100); }
