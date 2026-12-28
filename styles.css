@@ -988,3 +988,6 @@ html[dir="rtl"] .side-nav {
     cursor: pointer;
 }
 .install-row.installed { background: #d9ede0; color: #1b6b3a; cursor: default; }
+
+/* The hidden attribute must win over the install row's display rule */
+.install-row[hidden] { display: none; }
