@@ -11,6 +11,7 @@ const translations = {
         nav_stats: 'الإحصاءات',
         nav_settings: 'الإعدادات',
         privacy: 'سياسة الخصوصية',
+        privacy_text: 'بياناتك محفوظة على هذا الجهاز فقط.',
         footer_tag: 'لأيام دراسية أفضل ❤️',
         good_morning: 'صباح الخير',
         good_afternoon: 'مساء الخير',
@@ -70,6 +71,7 @@ const translations = {
         no_notes: 'لا توجد ملخصات بعد',
         note_title: 'عنوان الملخص',
         note_content: 'المحتوى',
+        note_subject: 'المادة',
 
         stats_day: 'يوم',
         stats_week: 'أسبوع',
@@ -149,6 +151,7 @@ const translations = {
         nav_stats: 'Stats',
         nav_settings: 'Settings',
         privacy: 'Privacy Policy',
+        privacy_text: 'Your data is stored locally on this device only.',
         footer_tag: 'Made for your best study days ❤️',
         good_morning: 'Good morning',
         good_afternoon: 'Good afternoon',
@@ -208,6 +211,7 @@ const translations = {
         no_notes: 'No notes yet',
         note_title: 'Note title',
         note_content: 'Content',
+        note_subject: 'Subject',
 
         stats_day: 'Day',
         stats_week: 'Week',
