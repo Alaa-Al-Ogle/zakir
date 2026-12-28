@@ -100,7 +100,8 @@
         'week': function () { if (window.Features) Features.renderWeek(); },
         'search': function () { if (window.Features) Features.renderSearch(); },
         'cards': function () { if (window.Features) Features.renderCards(); },
-        'shared': function () { if (window.Features) Features.renderShared(); }
+        'shared': function () { if (window.Features) Features.renderShared(); },
+        'products': function () { if (window.Products) Products.render(); }
     };
 
     function route() {

@@ -3,12 +3,14 @@ import { json, readJson, currentUser, isOwner } from '../_lib/auth.js';
 export const KINDS = ['course', 'file', 'book', 'tool'];
 
 // Public: anyone can see the catalogue (no file links here)
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ request, env }) {
   if (!env.DB) return json({ error: 'server' }, 500);
   const rows = await env.DB.prepare(
     'SELECT id, title, description, kind, price_syp AS priceSyp, created_at AS createdAt FROM products ORDER BY created_at DESC'
   ).all();
-  return json({ products: rows.results || [] });
+  // canManage tells the page whether to show owner controls; the owner email itself is never sent
+  const user = await currentUser(env, request);
+  return json({ products: rows.results || [], canManage: isOwner(env, user) });
 }
 
 // Owner only: add a product
