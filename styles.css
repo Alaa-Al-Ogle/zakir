@@ -894,3 +894,15 @@ html[dir="rtl"] .side-nav {
     border: 0;
 }
 .cal-cell.empty { height: 42px; padding: 0; }
+
+/* ===== الحساب ===== */
+.acct-error {
+    color: #b3261e;
+    min-height: 1.2em;
+    margin: 6px 0;
+    font-size: .9rem;
+}
+.acct-label {
+    display: block;
+    margin: 10px 0 6px;
+}

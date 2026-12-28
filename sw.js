@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zakir-v2';
+const CACHE_NAME = 'zakir-v3';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const ASSETS = [
   './',
@@ -8,6 +8,7 @@ const ASSETS = [
   './storage.js',
   './i18n.js',
   './app.js',
+  './account.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png'
@@ -37,6 +38,8 @@ self.addEventListener('activate', (event) => {
 // الشبكة أولاً حتى تصل التحديثات، والنسخة المخزنة عند انقطاع الإنترنت
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  // API responses hold private data: never cache them
+  if (new URL(event.request.url).pathname.startsWith('/api/')) return;
   event.respondWith(
     fetch(event.request).then((response) => {
       if (response.ok) {
