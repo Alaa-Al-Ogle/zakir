@@ -16,6 +16,6 @@ export async function onRequestPost({ request, env }) {
   // same error whether the email or the password is wrong
   if (!row || !(await verifyPassword(password, row))) return json({ error: 'invalid_credentials' }, 401);
 
-  const token = await createSession(env.DB, row.id);
+  const token = await createSession(env.DB, row.id, request);
   return json({ user: { email: row.email, name: row.name } }, 200, { 'set-cookie': sessionCookie(token) });
 }

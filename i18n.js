@@ -2,6 +2,9 @@ const translations = {
     ar: {
         brand: 'ذاكر',
         nav_home: 'الرئيسية',
+        nav_week: 'الجدول الأسبوعي',
+        nav_cards: 'البطاقات',
+        nav_search: 'بحث',
         nav_subjects: 'المواد',
         nav_notes: 'الملخصات',
         nav_planner: 'مخطط الدراسة',
@@ -142,6 +145,9 @@ const translations = {
     en: {
         brand: 'Zakir',
         nav_home: 'Home',
+        nav_week: 'Weekly plan',
+        nav_cards: 'Flashcards',
+        nav_search: 'Search',
         nav_subjects: 'My Subjects',
         nav_notes: 'Notes',
         nav_planner: 'Study Planner',

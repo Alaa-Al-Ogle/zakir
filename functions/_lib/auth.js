@@ -48,7 +48,7 @@ export async function verifyPassword(password, row) {
 
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-async function sha256Hex(text) {
+export async function sha256Hex(text) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text))));
 }
 
@@ -60,18 +60,34 @@ export function clearSessionCookie() {
   return 'zk_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0';
 }
 
-function tokenFrom(request) {
+export function tokenFrom(request) {
   const m = (request.headers.get('cookie') || '').match(/(?:^|;\s*)zk_session=([0-9a-f]{64})(?:;|$)/);
   return m ? m[1] : null;
 }
 
-export async function createSession(db, userId) {
+export async function createSession(db, userId, request) {
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const now = Date.now();
+  const ua = (request && request.headers.get('user-agent')) || '';
   await db
-    .prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
-    .bind(await sha256Hex(token), userId, Date.now() + SESSION_DAYS * 86400000)
+    .prepare('INSERT INTO sessions (token_hash, user_id, expires_at, user_agent, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(await sha256Hex(token), userId, now + SESSION_DAYS * 86400000, ua.slice(0, 300), now, now)
     .run();
   return token;
+}
+
+// Short label for the device list, e.g. "Chrome · Android"
+export function describeDevice(ua) {
+  if (!ua) return 'Unknown device';
+  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox'
+    : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows'
+    : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Unknown OS';
+  return browser + ' · ' + os;
+}
+
+export function tokenValue(request) {
+  return tokenFrom(request);
 }
 
 export async function deleteSession(db, request) {
