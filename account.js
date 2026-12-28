@@ -20,7 +20,8 @@
       e_email_taken: 'هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من ذلك.',
       e_invalid_credentials: 'البريد أو كلمة المرور غير صحيحة.',
       e_server: 'حدث خطأ في الخادم. حاول لاحقاً.',
-      switch_to_register: 'ليس لديك حساب؟ أنشئ واحداً.', busy: 'جاري التنفيذ...'
+      switch_to_register: 'ليس لديك حساب؟ أنشئ واحداً.', busy: 'جاري التنفيذ...',
+      devices: 'الأجهزة المسجّلة الدخول', this_device: 'هذا الجهاز', last_seen: 'آخر نشاط', sign_out_device: 'تسجيل الخروج من هذا الجهاز'
     },
     en: {
       title: 'Account', login: 'Sign in', register: 'Create account', name: 'Name',
@@ -37,7 +38,8 @@
       e_email_taken: 'This email is already registered. Sign in instead.',
       e_invalid_credentials: 'Wrong email or password.',
       e_server: 'Server error. Try again later.',
-      switch_to_register: 'No account? Create one.', busy: 'Please wait...'
+      switch_to_register: 'No account? Create one.', busy: 'Please wait...',
+      devices: 'Signed-in devices', this_device: 'This device', last_seen: 'Last active', sign_out_device: 'Sign out this device'
     }
   };
 
@@ -180,8 +182,33 @@
       '<p class="hint" dir="ltr">' + esc(account.email) + '</p>' +
       '<p class="hint">' + (syncState === 'pending' ? tr('sync_pending') : tr('sync_on')) + '</p>' +
       '<p class="hint">' + tr('sync_note') + '</p>' +
-      '<button class="btn btn-outline" id="acctLogout" type="button">' + tr('logout') + '</button>';
+      '<button class="btn btn-outline" id="acctLogout" type="button">' + tr('logout') + '</button>' +
+      '<h4 class="devices-title">' + tr('devices') + '</h4>' +
+      '<div id="acctDevices" class="devices"></div>';
     mountEl.querySelector('#acctLogout').addEventListener('click', logout);
+    loadDevices();
+  }
+
+  // Sign-in sessions of this account only (each device that is signed in)
+  function loadDevices() {
+    api('/auth/sessions', 'GET').then(function (r) {
+      var box = mountEl && mountEl.querySelector('#acctDevices');
+      if (!box) return;
+      if (r.status === 401) return setAccount(null);
+      if (!r.ok) { box.innerHTML = '<p class="hint">' + esc(tr('e_server')) + '</p>'; return; }
+      box.innerHTML = r.body.sessions.map(function (x) {
+        return '<div class="device-row"><div><strong>' + esc(x.device) + '</strong>' +
+          (x.current ? ' <span class="device-now">' + esc(tr('this_device')) + '</span>' : '') +
+          '<div class="hint">' + esc(tr('last_seen')) + ': ' + esc(new Date(x.lastSeen).toLocaleString(I18n.getLang() === 'en' ? 'en-US' : 'ar')) + '</div></div>' +
+          (x.current ? '' : '<button class="btn btn-outline btn-sm" type="button" data-revoke="' + esc(x.id) + '">' + esc(tr('sign_out_device')) + '</button>') +
+          '</div>';
+      }).join('');
+      box.querySelectorAll('[data-revoke]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          api('/auth/sessions/' + btn.getAttribute('data-revoke'), 'DELETE').then(loadDevices).catch(noop);
+        });
+      });
+    }).catch(noop);
   }
 
   function renderForm() {

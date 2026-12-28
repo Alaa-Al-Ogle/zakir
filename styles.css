@@ -906,3 +906,36 @@ html[dir="rtl"] .side-nav {
     display: block;
     margin: 10px 0 6px;
 }
+
+/* ===== الجدول الأسبوعي والبطاقات والبحث ===== */
+.week-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
+.wk-card { padding: 8px; }
+.wk-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.wk-table { border-collapse: collapse; width: 100%; min-width: 620px; }
+.wk-table th, .wk-table td { border: 1px solid #d7e6dc; padding: 4px; text-align: center; font-size: .85rem; }
+.wk-table thead th { background: #eef7f0; }
+.wk-date { display: block; font-weight: 400; font-size: .75rem; color: #5b6f62; }
+.wk-subject { text-align: start; white-space: nowrap; }
+.wk-x { border: none; background: none; cursor: pointer; color: #b3261e; margin-inline-start: 4px; }
+.wk-cell { width: 100%; min-width: 70px; border: none; background: transparent; text-align: center; font: inherit; padding: 4px 2px; box-sizing: border-box; }
+.wk-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.wk-add select, .wk-add input { flex: 1 1 120px; min-width: 0; }
+.wk-chart { display: flex; align-items: flex-end; gap: 6px; height: 160px; margin-top: 8px; }
+.wk-bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.wk-bar { width: 100%; max-width: 28px; background: #1b6b3a; border-radius: 6px 6px 0 0; min-height: 2px; }
+.wk-bar-val { font-size: .7rem; color: #5b6f62; }
+.wk-bar-lbl { font-size: .7rem; margin-top: 4px; }
+.search-results { margin-top: 12px; display: grid; gap: 8px; }
+.search-hit { display: flex; justify-content: space-between; gap: 8px; padding: 12px; background: #fff; border-radius: 12px; text-decoration: none; color: inherit; }
+.search-hit small { color: #5b6f62; }
+.flash { text-align: center; padding: 16px 8px; }
+.flash-face { font-size: 1.2rem; font-weight: 700; margin-bottom: 12px; white-space: pre-wrap; }
+.flash-back { margin: 12px 0; padding-top: 12px; border-top: 1px dashed #b9cbbf; white-space: pre-wrap; }
+.flash-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.feature-banner { background: #fff8e6; border-color: #f0d68a; font-size: .95rem; }
+.bk-file { cursor: pointer; display: inline-flex; align-items: center; }
+
+/* ===== الأجهزة ===== */
+.devices-title { margin: 16px 0 6px; }
+.device-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #e3ece6; }
+.device-now { font-size: .75rem; background: #e3f3e8; color: #1b6b3a; border-radius: 999px; padding: 2px 8px; }

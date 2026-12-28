@@ -96,7 +96,11 @@
         'stats': renderStats,
         'settings': renderSettings,
         'pdf': renderPdfViewer,
-        'privacy': renderPrivacy
+        'privacy': renderPrivacy,
+        'week': function () { if (window.Features) Features.renderWeek(); },
+        'search': function () { if (window.Features) Features.renderSearch(); },
+        'cards': function () { if (window.Features) Features.renderCards(); },
+        'shared': function () { if (window.Features) Features.renderShared(); }
     };
 
     function route() {
@@ -140,6 +144,7 @@
             : t('no_upcoming_exams'); app.innerHTML =
                 '<h1 class="page-title">' + t(greetKey) + ', ' + esc(s.name) + '</h1>' +
                 summaryHtml(s, minutesToday, calcStreak(sessions)) +
+                (window.Features ? Features.homeBanner() : '') +
                 '<div class="card">' +
                 '<h2>' + t('daily_moment') + '</h2>' +
                 '<p>' + getQuote() + '</p>' +
@@ -489,6 +494,7 @@
             '<div class="pdf-viewer">' +
             '<div class="pdf-toolbar">' +
             '<div class="pdf-title">' + esc(file.name) + '</div>' +
+            (window.Features ? Features.bookmarkButton() : '') +
             '<div class="pdf-controls">' +
             '<button class="btn btn-outline btn-sm" id="prevPageBtn">' + tp('prev_page') + '</button>' +
             '<span class="pdf-page-indicator" id="pageIndicator">' + tp('pdf_loading') + '</span>' +
@@ -496,7 +502,10 @@
             '</div>' +
             '</div>' +
             '<div class="pdf-canvas-wrap"><canvas id="pdfCanvas"></canvas></div>' +
-            '</div>'; document.getElementById('pdfBackBtn').addEventListener('click', function () {
+            '</div>'; if (window.Features) Features.bindBookmark(fileId,
+            function () { return pdfState.fileId === fileId ? pdfState.page : 1; },
+            function (p) { pdfState.page = p; renderPdfPage(); });
+        document.getElementById('pdfBackBtn').addEventListener('click', function () {
                 location.hash = '#/subjects';
             });
 
@@ -852,6 +861,7 @@
                 return '<div class="card">' +
                     '<div class="row-between">' +
                     '<h3>' + esc(note.title) + '</h3>' +
+                    (window.Features ? Features.noteButtons(note) : '') +
                     '<button class="btn btn-outline btn-sm" data-del-note="' + note.id + '">' + t('delete') + '</button>' +
                     '</div>' +
                     (sub ? '<div class="note-meta">' + esc(sub.name) + '</div>' : '') +
@@ -870,6 +880,7 @@
         app.querySelectorAll('[data-open-att]').forEach(function (btn) {
             btn.addEventListener('click', function () { openAttachment(findAttachment(btn.getAttribute('data-open-att'))); });
         });
+        if (window.Features) Features.bindNotes(app);
         app.querySelectorAll('[data-del-note]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 var id = btn.getAttribute('data-del-note');
@@ -1376,7 +1387,8 @@
                 '<h3>' + t('data_location') + '</h3>' +
                 '<p class="hint">' + t('data_location_hint') + '</p>' +
                 '</div>' +
-                '<div class="danger-box">' +
+                '<div id="backupMount"></div>' +
+            '<div class="danger-box">' +
                 '<h4>' + t('danger_zone') + '</h4>' +
                 '<p class="hint">' + t('clear_data_hint') + '</p>' +
                 '<button class="btn-danger" id="clearDataBtn">' + t('clear_data_btn') + '</button>' +
@@ -1446,6 +1458,7 @@
             });
         });
 
+        if (window.Features) Features.mountBackup(document.getElementById('backupMount'));
         var clearBtn = document.getElementById('clearDataBtn');
         if (clearBtn) {
             clearBtn.addEventListener('click', function () {

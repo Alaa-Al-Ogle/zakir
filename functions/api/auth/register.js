@@ -33,6 +33,6 @@ export async function onRequestPost({ request, env }) {
     return json({ error: 'server' }, 500);
   }
 
-  const token = await createSession(env.DB, id);
+  const token = await createSession(env.DB, id, request);
   return json({ user: { email, name } }, 201, { 'set-cookie': sessionCookie(token) });
 }

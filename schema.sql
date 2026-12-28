@@ -21,3 +21,17 @@ CREATE TABLE IF NOT EXISTS user_data (
   data TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+-- Device details for the sign-in sessions list (added later on existing databases)
+ALTER TABLE sessions ADD COLUMN user_agent TEXT;
+ALTER TABLE sessions ADD COLUMN created_at INTEGER;
+ALTER TABLE sessions ADD COLUMN last_seen INTEGER;
+
+-- Public read-only links to summaries
+CREATE TABLE IF NOT EXISTS shared_notes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
