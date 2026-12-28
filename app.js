@@ -1304,14 +1304,7 @@
                 '<label>' + t('name_label') + '</label>' +
                 '<input class="settings-input" id="setName" type="text" value="' + esc(s.name) + '">' +
                 '</div>' +
-                '<div class="card">' +
-                '<h3>' + t('account') + '</h3>' +
-                '<p class="hint">' + t('account_hint') + '</p>' +
-                '<div class="pill-group">' +
-                '<button class="btn btn-primary" disabled>' + t('create_account') + '</button>' +
-                '<button class="btn btn-outline" disabled>' + t('sign_in') + '</button>' +
-                '</div>' +
-                '</div>';
+                '<div class="card" id="accountMount"></div>';
         } else if (settingsTab === 'preferences') {
             contentHtml =
                 '<div class="card">' + '<h3>' + t('appearance') + '</h3>' +
@@ -1394,6 +1387,7 @@
             '<h1 class="page-title">' + t('nav_settings') + '</h1>' +
             tabsHtml + contentHtml;
 
+        if (settingsTab === 'profile' && window.Account) Account.mount(document.getElementById('accountMount'));
         app.querySelectorAll('.settings-tab').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 settingsTab = btn.getAttribute('data-stab');
