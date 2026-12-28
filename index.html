@@ -54,6 +54,8 @@
         <a href="#/stats" data-key="nav_stats">الإحصاءات</a>
         <a href="#/products" data-key="nav_products">المنتجات</a>
       </details>
+      <button class="install-row" id="installBtn" type="button" hidden>📲 تثبيت التطبيق</button>
+      <div class="install-row installed" id="installedRow" hidden>✓ التطبيق مثبت على الجهاز</div>
     </div>
   </nav>
   <div class="nav-overlay" id="navOverlay"></div>
@@ -79,32 +81,42 @@
     navigator.serviceWorker.register('./sw.js').catch(console.error);
   }
 </script>
-  <button id="installBtn" type="button" hidden style="position:fixed;bottom:16px;inset-inline-start:16px;z-index:50;padding:10px 16px;border:0;border-radius:999px;background:#1b6b3a;color:#fff;font:inherit;box-shadow:0 4px 14px rgba(0,0,0,.2);cursor:pointer">📲 تثبيت التطبيق</button>
-  <script>
+    <script>
   (function () {
     var btn = document.getElementById('installBtn');
+    var done = document.getElementById('installedRow');
     var deferred = null;
     var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-    if (standalone) return;
+    function isInstalled() {
+      return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone ||
+        localStorage.getItem('zakir.installed') === '1';
+    }
+    function refresh() {
+      var installed = isInstalled();
+      done.hidden = !installed;
+      // iOS ما بيدعم زر التثبيت التلقائي: نعرض تعليمات بدلاً منه
+      btn.hidden = installed || (!deferred && !isIos);
+    }
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
       deferred = e;
-      btn.hidden = false;
+      refresh();
     });
-    // iOS ما بيدعم beforeinstallprompt: نعرض تعليمات بدل الزر
-    if (isIos) {
-      btn.hidden = false;
-      btn.onclick = function () {
-        alert('لتثبيت التطبيق على الآيفون: اضغط زر المشاركة ثم "إضافة إلى الشاشة الرئيسية".');
-      };
-    }
+    window.addEventListener('appinstalled', function () {
+      localStorage.setItem('zakir.installed', '1');
+      deferred = null;
+      refresh();
+    });
     btn.addEventListener('click', function () {
+      if (isIos && !deferred) {
+        alert('لتثبيت التطبيق على الآيفون: اضغط زر المشاركة ثم "إضافة إلى الشاشة الرئيسية".');
+        return;
+      }
       if (!deferred) return;
       deferred.prompt();
-      deferred.userChoice.finally(function () { deferred = null; btn.hidden = true; });
+      deferred.userChoice.finally(function () { deferred = null; refresh(); });
     });
-    window.addEventListener('appinstalled', function () { btn.hidden = true; });
+    refresh();
   })();
   </script>
 </body>
