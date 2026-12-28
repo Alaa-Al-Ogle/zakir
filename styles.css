@@ -964,3 +964,27 @@ html[dir="rtl"] .side-nav {
 .nav-group > summary::after { content: '▾'; float: inline-end; }
 .nav-group:not([open]) > summary::after { content: '▸'; }
 .nav-group a { padding-inline-start: 26px; }
+
+/* Side menu: every item is its own row; groups open as a vertical list */
+.side-nav-inner { display: flex; flex-direction: column; gap: 4px; }
+.nav-group { display: flex; flex-direction: column; gap: 4px; }
+.nav-group > a, .nav-group > .nav-group-item { display: block; width: 100%; box-sizing: border-box; }
+.nav-group a { padding-inline-start: 26px; }
+
+/* Install row: same pill look as the old floating button */
+.install-row {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 8px;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: 999px;
+    background: #1b6b3a;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+}
+.install-row.installed { background: #d9ede0; color: #1b6b3a; cursor: default; }
