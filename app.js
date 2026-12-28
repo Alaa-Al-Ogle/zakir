@@ -16,7 +16,8 @@
             pdf_hint: 'اختر ملف PDF من جهازك (يتم حفظه في المتصفح).',
             pdf_load_error: 'تعذر فتح الملف. تأكد من أنه PDF صالح.',
             pdf_loading: 'جاري التحميل...',
-            pdf_back: 'رجوع للمواد'
+            pdf_back: 'رجوع للمواد',
+            pdf_save_error: 'تعذر حفظ الملف. قد تكون مساحة التخزين ممتلئة.'
         },
         en: {
             add_file: 'Add PDF file',
@@ -29,12 +30,20 @@
             pdf_hint: 'Choose a PDF file from your device (it will be saved in the browser).',
             pdf_load_error: 'Could not open the file. Make sure it is a valid PDF.',
             pdf_loading: 'Loading...',
-            pdf_back: 'Back to subjects'
+            pdf_back: 'Back to subjects',
+            pdf_save_error: 'Could not save the file. Storage may be full.'
         }
     };
     function tp(key) {
         var lang = I18n.getLang();
         return (pdfDict[lang] && pdfDict[lang][key]) || key;
+    }
+
+    // عرض مدخلات المستخدم كنص عادي وليس HTML
+    function esc(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
     }
 
     Store.ensureSeed();
@@ -82,6 +91,7 @@
 
     function route() {
         var hash = location.hash.replace(/^#\/?/, '');
+        hash = hash.split('?')[0];
         var fn = routes[hash] || renderHome;
         fn();
         updateActiveNav(hash);
@@ -116,16 +126,15 @@
         var greetKey = hour < 12 ? 'good_morning' : hour < 18 ? 'good_afternoon' : 'good_evening';
 
         var examLine = nextExam
-            ? '<strong>' + nextExam.title + '</strong> — ' + Store.formatDate(nextExam.date, s.lang)
+            ? '<strong>' + esc(nextExam.title) + '</strong> — ' + Store.formatDate(nextExam.date, s.lang)
             : t('no_upcoming_exams'); app.innerHTML =
-                '<h1 class="page-title">' + t(greetKey) + ', ' + s.name + '</h1>' +
+                '<h1 class="page-title">' + t(greetKey) + ', ' + esc(s.name) + '</h1>' +
+                summaryHtml(s, minutesToday, calcStreak(sessions)) +
                 '<div class="card">' +
                 '<h2>' + t('daily_moment') + '</h2>' +
                 '<p>' + getQuote() + '</p>' +
                 '<a href="#/timer" class="btn btn-primary btn-block">' + t('start_focus') + '</a>' +
                 '<hr />' +
-                '<p><strong>0</strong> ' + t('day_streak') + '</p>' +
-                '<p>' + t('study_time_today') + ': <strong>' + Store.formatNumber(minutesToday, s.numberStyle) + ' ' + t('minutes') + '</strong></p>' +
                 '</div>' +
                 '<div class="card">' +
                 '<h3>' + t('tasks_completed') + '</h3>' +
@@ -135,6 +144,32 @@
                 '<h3>' + t('upcoming_exams') + '</h3>' +
                 '<p>' + examLine + '</p>' +
                 '</div>';
+    }
+
+    // الأيام المتتالية: لا تنقطع السلسلة قبل انتهاء اليوم
+    function calcStreak(sessions) {
+        var dates = {};
+        sessions.forEach(function (x) { if (x.date) dates[x.date] = true; });
+        var d = Store.getToday();
+        if (!dates[Store.toISODate(d)]) d.setDate(d.getDate() - 1);
+        var streak = 0;
+        while (dates[Store.toISODate(d)]) { streak++; d.setDate(d.getDate() - 1); }
+        return streak;
+    }
+
+    function summaryHtml(s, minutes, streak) {
+        var n = function (v) { return Store.formatNumber(v, s.numberStyle); };
+        var goal = s.dailyGoal || 0;
+        var html = '<div class="home-summary-grid">' +
+            '<div class="home-summary-box"><div class="lbl">' + t('day_streak') + '</div><div class="val">' + n(streak) + '</div></div>' +
+            '<div class="home-summary-box"><div class="lbl">' + t('study_time_today') + '</div><div class="val">' + n(minutes) + ' ' + t('minutes') + '</div></div>' +
+            '</div>';
+        if (goal > 0) {
+            html += '<div class="card goal-progress"><div class="goal-progress-label"><span>' + t('daily_goal') + '</span><span>' +
+                n(minutes) + ' / ' + n(goal) + ' ' + t('minutes') + '</span></div><div class="goal-progress-bar"><div class="goal-progress-fill" style="width:' +
+                Math.min(100, Math.round(minutes / goal * 100)) + '%"></div></div></div>';
+        }
+        return html;
     }
 
     function getQuote() {
@@ -166,14 +201,14 @@
                     ? '<div class="file-meta">' + tp('no_files') + '</div>'
                     : subFiles.map(function (f) {
                         return '<div class="file-row">' +
-                            '<span class="file-name" data-open-pdf="' + f.id + '">' + f.name + '</span>' +
+                            '<span class="file-name" data-open-pdf="' + f.id + '">' + esc(f.name) + '</span>' +
                             '<span class="file-meta">' + tp('page') + ' ' + Store.formatNumber(f.lastPage || 1, Store.getSettings().numberStyle) + ' / ' + Store.formatNumber(f.totalPages ||'—' , Store.getSettings().numberStyle) + '</span>' +
                             '</div>';
                     }).join('');
 
-                return '<div class="card subject-item" style="border-inline-start: 6px solid ' + sub.color + '">' +
+                return '<div class="card subject-item" style="border-inline-start: 6px solid ' + esc(sub.color) + '">' +
                     '<div class="row-between">' +
-                    '<h3>' + sub.name + '</h3>' +
+                    '<h3>' + esc(sub.name) + '</h3>' +
                     '<button class="btn btn-outline btn-sm" data-del-subject="' + sub.id + '">' + t('delete') + '</button>' +
                     '</div>' +
                     '<div class="subject-actions">' +
@@ -196,6 +231,9 @@
                 var id = btn.getAttribute('data-del-subject');
                 Store.set('subjects', Store.get('subjects', []).filter(function (x) { return x.id !== id; }));
                 // حذف ملفات المادة المرتبطة
+                Store.get('files', []).forEach(function (f) {
+                    if (f.subjectId === id) deleteFileData(f.id).catch(console.error);
+                });
                 var remainingFiles = Store.get('files', []).filter(function (f) { return f.subjectId !== id; });
                 Store.set('files', remainingFiles);
                 renderSubjects();
@@ -243,6 +281,40 @@
         });
     }
 
+    // ملفات PDF تُحفظ في IndexedDB لأن مساحة localStorage صغيرة
+    function fileDb(mode, action) {
+        return new Promise(function (resolve, reject) {
+            var open = indexedDB.open('zakir-files', 1);
+            open.onupgradeneeded = function () { open.result.createObjectStore('files'); };
+            open.onerror = function () { reject(open.error); };
+            open.onsuccess = function () {
+                var db = open.result;
+                var tx = db.transaction('files', mode);
+                var req = action(tx.objectStore('files'));
+                tx.oncomplete = function () { db.close(); resolve(req.result); };
+                tx.onerror = tx.onabort = function () { db.close(); reject(tx.error); };
+            };
+        });
+    }
+
+    function putFileData(id, blob) { return fileDb('readwrite', function (st) { return st.put(blob, id); }); }
+    function getFileData(id) { return fileDb('readonly', function (st) { return st.get(id); }); }
+    function deleteFileData(id) { return fileDb('readwrite', function (st) { return st.delete(id); }); }
+
+    // نقل الملفات القديمة؛ لا تُحذف النسخة القديمة إلا بعد نجاح الحفظ
+    function migrateFiles() {
+        Store.get('files', []).filter(function (f) { return f.dataUrl; }).forEach(function (f) {
+            fetch(f.dataUrl).then(function (r) { return r.blob(); })
+                .then(function (blob) { return putFileData(f.id, blob); })
+                .then(function () {
+                    var files = Store.get('files', []);
+                    files.forEach(function (x) { if (x.id === f.id) delete x.dataUrl; });
+                    Store.set('files', files);
+                })
+                .catch(console.error);
+        });
+    }
+
     function openFilePicker(subjectId) {
         var input = document.createElement('input');
         input.type = 'file';
@@ -250,29 +322,15 @@
         input.onchange = function () {
             var file = input.files[0];
             if (!file) return;
-            var reader = new FileReader();
-            reader.onload = function () {
-                var dataUrl = reader.result;
-                // حفظ الملف كـ Data URL في localStorage (مناسب لملفات صغيرة/متوسطة)
-                var id = 'f_' + Date.now();
+            var id = 'f_' + Date.now();
+            putFileData(id, file).then(function () {
                 var files = Store.get('files', []);
-                files.push({
-                    id: id,
-                    subjectId: subjectId,
-                    name: file.name,
-                    dataUrl: dataUrl,
-                    lastPage: 1,
-                    totalPages: null
-                });
-                try {
-                    Store.set('files', files);
-                } catch (e) {
-                    alert('Storage is full. Try a smaller file.');
-                    return;
-                }
-                renderSubjects();
-            };
-            reader.readAsDataURL(file);
+                files.push({ id: id, subjectId: subjectId, name: file.name, lastPage: 1, totalPages: null });
+                Store.set('files', files);
+                if (location.hash === '#/subjects') renderSubjects();
+            }).catch(function () {
+                alert(tp('pdf_save_error'));
+            });
         };
         input.click();
     }
@@ -300,7 +358,7 @@
             '<button class="btn btn-outline pdf-back-btn" id="pdfBackBtn">← ' + tp('pdf_back') + '</button>' +
             '<div class="pdf-viewer">' +
             '<div class="pdf-toolbar">' +
-            '<div class="pdf-title">' + file.name + '</div>' +
+            '<div class="pdf-title">' + esc(file.name) + '</div>' +
             '<div class="pdf-controls">' +
             '<button class="btn btn-outline btn-sm" id="prevPageBtn">' + tp('prev_page') + '</button>' +
             '<span class="pdf-page-indicator" id="pageIndicator">' + tp('pdf_loading') + '</span>' +
@@ -319,8 +377,16 @@
         window.pdfjsLib.GlobalWorkerOptions.workerSrc =
             'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-        var loadingTask = window.pdfjsLib.getDocument(file.dataUrl);
-        loadingTask.promise.then(function (pdf) {
+        pdfState.doc = null;
+        var source = file.dataUrl
+            ? Promise.resolve({ url: file.dataUrl })
+            : getFileData(file.id).then(function (blob) {
+                if (!blob) throw new Error('missing file');
+                return blob.arrayBuffer().then(function (buf) { return { data: buf }; });
+            });
+        source.then(function (src) {
+            return window.pdfjsLib.getDocument(src).promise;
+        }).then(function (pdf) {
             pdfState.doc = pdf;
             pdfState.total = pdf.numPages;
             pdfState.page = Math.min(Math.max(file.lastPage || 1, 1), pdf.numPages);
@@ -395,11 +461,11 @@
                     '<div class="row-between">' +
                     '<label class="task-check">' +
                     '<input type="checkbox" data-task-toggle="' + task.id + '" ' + (task.done ? 'checked' : '') + '>' +
-                    '<span>' + task.title + '</span>' +
+                    '<span>' + esc(task.title) + '</span>' +
                     '</label>' +
                     '<button class="btn btn-outline btn-sm" data-del-task="' + task.id + '">' + t('delete') + '</button>' +
                     '</div>' +
-                    '<div class="task-meta">' + (task.due ? t('task_due') + ': ' + task.due : '') + '</div>' +
+                    '<div class="task-meta">' + (task.due ? t('task_due') + ': ' + esc(task.due) : '') + '</div>' +
                     '</div>';
             }).join('');
 
@@ -431,7 +497,7 @@
     function openTaskModal() {
         var subjects = Store.get('subjects', []);
         var subjectOptions = '<option value="">' + t('no_subject') + '</option>' +
-            subjects.map(function (s) { return '<option value="' + s.id + '">' + s.name + '</option>'; }).join('');
+            subjects.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + '</option>'; }).join('');
 
         var overlay = document.createElement('div');
         overlay.className = 'modal-overlay';
@@ -564,11 +630,11 @@
                 var sub = subjects.filter(function (s) { return s.id === note.subjectId; })[0];
                 return '<div class="card">' +
                     '<div class="row-between">' +
-                    '<h3>' + note.title + '</h3>' +
+                    '<h3>' + esc(note.title) + '</h3>' +
                     '<button class="btn btn-outline btn-sm" data-del-note="' + note.id + '">' + t('delete') + '</button>' +
                     '</div>' +
-                    (sub ? '<div class="note-meta">' + sub.name + '</div>' : '') +
-                    (note.content ? '<div class="note-content">' + note.content + '</div>' : '') +
+                    (sub ? '<div class="note-meta">' + esc(sub.name) + '</div>' : '') +
+                    (note.content ? '<div class="note-content">' + esc(note.content) + '</div>' : '') +
                     '</div>';
             }).join('');
 
@@ -591,7 +657,7 @@
     function openNoteModal() {
         var subjects = Store.get('subjects', []);
         var subjectOptions = '<option value="">' + t('no_subject') + '</option>' +
-            subjects.map(function (s) { return '<option value="' + s.id + '">' + s.name + '</option>'; }).join(''); var overlay = document.createElement('div');
+            subjects.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + '</option>'; }).join(''); var overlay = document.createElement('div');
         overlay.className = 'modal-overlay';
         overlay.innerHTML =
             '<div class="modal">' +
@@ -633,7 +699,7 @@
         var subjects = Store.get('subjects', []);
         var options = '<option value="">' + t('select_subject') + '</option>' +
             subjects.map(function (sub) {
-                return '<option value="' + sub.id + '"' + (timerState.subjectId === sub.id ? ' selected' : '') + '>' + sub.name + '</option>';
+                return '<option value="' + sub.id + '"' + (timerState.subjectId === sub.id ? ' selected' : '') + '>' + esc(sub.name) + '</option>';
             }).join('');
 
         app.innerHTML =
@@ -663,17 +729,18 @@
                 var mode = btn.getAttribute('data-mode');
                 timerState.mode = mode;
                 timerState.duration = mode === 'focus' ? 25 * 60 : mode === 'short' ? 5 * 60 : 15 * 60;
-                timerState.remaining = timerState.duration;
                 stopTimer();
+                timerState.remaining = timerState.duration;
                 renderTimer();
             });
         });
         app.querySelectorAll('[data-dur]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 var mins = parseInt(btn.getAttribute('data-dur'), 10);
+                timerState.mode = 'focus';
                 timerState.duration = mins * 60;
-                timerState.remaining = mins * 60;
                 stopTimer();
+                timerState.remaining = mins * 60;
                 renderTimer();
             });
         });
@@ -695,24 +762,37 @@
         return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
     }
 
+    // نحسب من وقت الانتهاء الفعلي، فلا يتأخر المؤقت عند قفل الشاشة
     function startTimer() {
         if (timerState.running) return;
         timerState.running = true;
-        timerState.intervalId = setInterval(function () {
-            timerState.remaining--;
-            var disp = document.getElementById('timerDisplay');
-            if (disp) disp.textContent = formatTime(timerState.remaining);
-            if (timerState.remaining <= 0) {
-                stopTimer();
-                playTone();
-                saveSession();
-                alert(t('session_done'));
-                renderTimer();
-            }
-        }, 1000);
+        timerState.endAt = Date.now() + timerState.remaining * 1000;
+        unlockAudio();
+        timerState.intervalId = setInterval(tickTimer, 500);
     }
 
+    function tickTimer() {
+        if (!timerState.running) return;
+        timerState.remaining = Math.max(0, Math.ceil((timerState.endAt - Date.now()) / 1000));
+        var disp = document.getElementById('timerDisplay');
+        if (disp) disp.textContent = formatTime(timerState.remaining);
+        if (timerState.remaining > 0) return;
+        stopTimer();
+        playTone();
+        if (timerState.mode === 'focus') saveSession();
+        alert(t('session_done'));
+        timerState.remaining = timerState.duration;
+        if (location.hash === '#/timer') renderTimer(); else route();
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) tickTimer();
+    });
+
     function stopTimer() {
+        if (timerState.running) {
+            timerState.remaining = Math.max(0, Math.ceil((timerState.endAt - Date.now()) / 1000));
+        }
         timerState.running = false;
         if (timerState.intervalId) { clearInterval(timerState.intervalId); timerState.intervalId = null; }
     }
@@ -724,21 +804,40 @@
         Store.set('sessions', sessions);
     }
 
-    function playTone() {
+    var audioCtx = null;
+    // المتصفح يسمح بالصوت فقط بعد ضغطة من المستخدم
+    function unlockAudio() {
         try {
-            var ctx = new (window.AudioContext || window.webkitAudioContext)();
-            var osc = ctx.createOscillator();
-            var gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.value = 660;
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            gain.gain.setValueAtTime(0.001, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.05);
-            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.2);
-            osc.start();
-            osc.stop(ctx.currentTime + 1.2);
+            audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+            audioCtx.resume();
         } catch (e) { }
+    }
+
+    var TONES = {
+        calm: { type: 'sine', notes: [660] },
+        bell: { type: 'triangle', notes: [880, 880] },
+        energetic: { type: 'square', notes: [523, 659, 784] },
+        harp: { type: 'sine', notes: [392, 494, 587, 784] }
+    };
+
+    function playTone() {
+        var s = Store.getSettings();
+        if (!s.soundEnabled || !audioCtx) return;
+        var tone = TONES[s.soundTone] || TONES.calm;
+        tone.notes.forEach(function (freq, i) {
+            var start = audioCtx.currentTime + i * 0.25;
+            var osc = audioCtx.createOscillator();
+            var gain = audioCtx.createGain();
+            osc.type = tone.type;
+            osc.frequency.value = freq;
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            gain.gain.setValueAtTime(0.001, start);
+            gain.gain.exponentialRampToValueAtTime(0.3, start + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 1.2);
+            osc.start(start);
+            osc.stop(start + 1.2);
+        });
     }
 
     // ===== PLANNER =====
@@ -752,8 +851,8 @@
             ? '<div class="card empty"><h3>' + t('no_sessions') + '</h3></div>'
             : upcoming.map(function (x) {
                 return '<div class="card"><div class="row-between">' +
-                    '<strong>' + (x.subjectId ? getSubjectName(x.subjectId) : t('no_subject')) + '</strong>' +
-                    '<span>' + x.date + ' ' + (x.time || '') + '</span>' +
+                    '<strong>' + (x.subjectId ? esc(getSubjectName(x.subjectId)) : t('no_subject')) + '</strong>' +
+                    '<span>' + x.date + ' ' + esc(x.time) + '</span>' +
                     '</div></div>';
             }).join('');
 
@@ -774,7 +873,7 @@
     } function openPlanModal() {
         var subjects = Store.get('subjects', []);
         var options = '<option value="">' + t('no_subject') + '</option>' +
-            subjects.map(function (s) { return '<option value="' + s.id + '">' + s.name + '</option>'; }).join('');
+            subjects.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + '</option>'; }).join('');
 
         var overlay = document.createElement('div');
         overlay.className = 'modal-overlay';
@@ -840,7 +939,7 @@
         var perSubjectHtml = subjects.length === 0
             ? '<p>' + t('none_yet') + '</p>'
             : subjects.map(function (sub) {
-                return '<div class="report-row"><span>' + sub.name + '</span><span>' + Store.formatNumber(perSubject[sub.id], s.numberStyle) + ' ' + t('minutes') + '</span></div>';
+                return '<div class="report-row"><span>' + esc(sub.name) + '</span><span>' + Store.formatNumber(perSubject[sub.id], s.numberStyle) + ' ' + t('minutes') + '</span></div>';
             }).join('');
 
         app.innerHTML =
@@ -857,8 +956,8 @@
             '<h3>' + t('study_report') + '</h3>' +
             '<div class="report-row"><span>' + t('total_time') + '</span><span>' + Store.formatNumber(totalMinutes, s.numberStyle) + ' ' + t('minutes') + '</span></div>' +
             '<div class="report-row"><span>' + t('completed_sessions') + '</span><span>' + Store.formatNumber(totalCount, s.numberStyle) + '</span></div>' +
-            '<div class="report-row"><span>' + t('most_studied') + '</span><span>' + (most && perSubject[most.id] > 0 ? most.name : '—') + '</span></div>' +
-            '<div class="report-row"><span>' + t('least_studied') + '</span><span>' + (least && subjects.length > 0 ? least.name : '—') + '</span></div>' +
+            '<div class="report-row"><span>' + t('most_studied') + '</span><span>' + (most && perSubject[most.id] > 0 ? esc(most.name) : '—') + '</span></div>' +
+            '<div class="report-row"><span>' + t('least_studied') + '</span><span>' + (least && subjects.length > 0 ? esc(least.name) : '—') + '</span></div>' +
             '</div>' +
             '<div class="card">' +
             '<h3>' + t('time_per_subject') + '</h3>' +
@@ -910,9 +1009,9 @@
         if (settingsTab === 'profile') {
             contentHtml =
                 '<div class="card">' +
-                '<div class="row-between" style="margin-bottom:12px"><div><h3 style="margin:0">' + t('settings_profile') + '</h3><div class="hint">' + t('profile_saved_local') + '</div></div><div class="avatar" style="width:48px;height:48px;border-radius:50%">' + (s.name ? s.name.charAt(0).toUpperCase() : 'E') + '</div></div>' +
+                '<div class="row-between" style="margin-bottom:12px"><div><h3 style="margin:0">' + t('settings_profile') + '</h3><div class="hint">' + t('profile_saved_local') + '</div></div><div class="avatar" style="width:48px;height:48px;border-radius:50%">' + (s.name ? esc(s.name.charAt(0).toUpperCase()) : 'E') + '</div></div>' +
                 '<label>' + t('name_label') + '</label>' +
-                '<input class="settings-input" id="setName" type="text" value="' + (s.name || '') + '">' +
+                '<input class="settings-input" id="setName" type="text" value="' + esc(s.name) + '">' +
                 '</div>' +
                 '<div class="card">' +
                 '<h3>' + t('account') + '</h3>' +
@@ -1066,10 +1165,13 @@
         if (clearBtn) {
             clearBtn.addEventListener('click', function () {
                 if (confirm(t('confirm_clear'))) {
-                    Store.clearAll();
-                    Store.ensureSeed();
-                    location.hash = '#/';
-                    location.reload();
+                    var wipe = function () {
+                        Store.clearAll();
+                        Store.ensureSeed();
+                        location.hash = '#/';
+                        location.reload();
+                    };
+                    fileDb('readwrite', function (st) { return st.clear(); }).then(wipe, wipe);
                 }
             });
         }
@@ -1089,6 +1191,8 @@
             route();
         }
     });
+
+    migrateFiles();
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', route);

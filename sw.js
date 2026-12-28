@@ -1,4 +1,5 @@
-const CACHE_NAME = 'zakir-v1';
+const CACHE_NAME = 'zakir-v2';
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const ASSETS = [
   './',
   './index.html',
@@ -6,10 +7,7 @@ const ASSETS = [
   './extras.css',
   './storage.js',
   './i18n.js',
-  './features.js',
-  './timer.js',
   './app.js',
-  './extras.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png'
@@ -17,7 +15,12 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll(ASSETS).then(() =>
+        // مكتبة PDF خارجية: فشل تحميلها لا يوقف التثبيت
+        cache.addAll([PDFJS + 'pdf.min.js', PDFJS + 'pdf.worker.min.js']).catch(() => {})
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -31,12 +34,18 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// الشبكة أولاً حتى تصل التحديثات، والنسخة المخزنة عند انقطاع الإنترنت
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).then((response) => {
-        return response;
-      }).catch(() => cached);
-    })
+    fetch(event.request).then((response) => {
+      if (response.ok) {
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)));
+      }
+      return response;
+    }).catch(() =>
+      caches.match(event.request).then((cached) => cached || Response.error())
+    )
   );
 });
