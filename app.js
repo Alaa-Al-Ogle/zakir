@@ -17,7 +17,12 @@
             pdf_load_error: 'تعذر فتح الملف. تأكد من أنه PDF صالح.',
             pdf_loading: 'جاري التحميل...',
             pdf_back: 'رجوع للمواد',
-            pdf_save_error: 'تعذر حفظ الملف. قد تكون مساحة التخزين ممتلئة.'
+            pdf_save_error: 'تعذر حفظ الملف. قد تكون مساحة التخزين ممتلئة.',
+            tab_pdf: 'ملفات PDF', tab_videos: 'فيديوهات', add_video: 'إضافة فيديو', add_link: 'إضافة رابط',
+            no_videos: 'لا توجد فيديوهات بعد.', play: 'تشغيل', open_link: 'فتح الرابط',
+            link_title: 'عنوان الفيديو', link_url: 'رابط الفيديو', invalid_url: 'الرابط غير صالح. استخدم http أو https.',
+            video_save_error: 'تعذر حفظ الفيديو. قد تكون مساحة التخزين ممتلئة.', attachments: 'المرفقات',
+            att_from_device: 'إرفاق من الجهاز', att_camera: 'تصوير', close: 'إغلاق', file_missing: 'تعذر فتح الملف.'
         },
         en: {
             add_file: 'Add PDF file',
@@ -31,7 +36,12 @@
             pdf_load_error: 'Could not open the file. Make sure it is a valid PDF.',
             pdf_loading: 'Loading...',
             pdf_back: 'Back to subjects',
-            pdf_save_error: 'Could not save the file. Storage may be full.'
+            pdf_save_error: 'Could not save the file. Storage may be full.',
+            tab_pdf: 'PDF files', tab_videos: 'Videos', add_video: 'Add video', add_link: 'Add link',
+            no_videos: 'No videos yet.', play: 'Play', open_link: 'Open link',
+            link_title: 'Video title', link_url: 'Video URL', invalid_url: 'Invalid link. Use http or https.',
+            video_save_error: 'Could not save the video. Storage may be full.', attachments: 'Attachments',
+            att_from_device: 'Attach from device', att_camera: 'Camera', close: 'Close', file_missing: 'Could not open the file.'
         }
     };
     function tp(key) {
@@ -117,7 +127,7 @@
         var todaySessions = sessions.filter(function (x) { return x.date === today; });
         var minutesToday = todaySessions.reduce(function (sum, x) { return sum + (x.minutes || 0); }, 0);
         var tasks = Store.get('tasks', []);
-        var doneToday = tasks.filter(function (x) { return x.done; }).length;
+        var doneToday = tasks.filter(function (x) { return x.done && x.doneAt === today; }).length;
         var exams = Store.get('exams', []);
         var upcoming = exams.filter(function (e) { return e.date >= today; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
         var nextExam = upcoming[0];
@@ -187,34 +197,65 @@
         return arr[new Date().getDate() % arr.length];
     }
 
-    // ===== SUBJECTS + FILES =====
+    // ===== SUBJECTS + FILES + VIDEOS =====
+    var subjectTab = {};
+    function noop() {}
+
+    function isSafeUrl(value) {
+        try { var u = new URL(value); return u.protocol === 'https:' || u.protocol === 'http:'; }
+        catch (e) { return false; }
+    }
+
+    function pdfListHtml(sub, files) {
+        var s = Store.getSettings();
+        var subFiles = files.filter(function (f) { return f.subjectId === sub.id; });
+        if (subFiles.length === 0) return '<div class="file-meta">' + tp('no_files') + '</div>';
+        return subFiles.map(function (f) {
+            return '<div class="file-row">' +
+                '<span class="file-name" data-open-pdf="' + f.id + '">' + esc(f.name) + '</span>' +
+                '<span class="file-meta">' + tp('page') + ' ' + Store.formatNumber(f.lastPage || 1, s.numberStyle) + ' / ' + Store.formatNumber(f.totalPages || '—', s.numberStyle) + '</span>' +
+                '</div>';
+        }).join('');
+    }
+
+    function videoListHtml(sub, videos) {
+        var list = videos.filter(function (v) { return v.subjectId === sub.id; });
+        if (list.length === 0) return '<div class="file-meta">' + tp('no_videos') + '</div>';
+        return list.map(function (v) {
+            var action = v.kind === 'link'
+                ? '<button class="btn btn-outline btn-sm" data-open-link="' + v.id + '">' + tp('open_link') + '</button>'
+                : '<button class="btn btn-outline btn-sm" data-play-video="' + v.id + '">' + tp('play') + '</button>';
+            return '<div class="file-row"><span class="file-name">' + esc(v.name) + '</span>' + action +
+                '<button class="btn btn-outline btn-sm" data-del-video="' + v.id + '">' + t('delete') + '</button></div>';
+        }).join('');
+    }
+
     function renderSubjects() {
         var app = document.getElementById('app');
         var subjects = Store.get('subjects', []);
         var files = Store.get('files', []);
+        var videos = Store.get('videos', []);
 
         var listHtml = subjects.length === 0
             ? '<div class="card empty"><h3>' + t('no_subjects') + '</h3><p>' + t('no_subjects_hint') + '</p></div>'
             : subjects.map(function (sub) {
-                var subFiles = files.filter(function (f) { return f.subjectId === sub.id; });
-                var filesHtml = subFiles.length === 0
-                    ? '<div class="file-meta">' + tp('no_files') + '</div>'
-                    : subFiles.map(function (f) {
-                        return '<div class="file-row">' +
-                            '<span class="file-name" data-open-pdf="' + f.id + '">' + esc(f.name) + '</span>' +
-                            '<span class="file-meta">' + tp('page') + ' ' + Store.formatNumber(f.lastPage || 1, Store.getSettings().numberStyle) + ' / ' + Store.formatNumber(f.totalPages ||'—' , Store.getSettings().numberStyle) + '</span>' +
-                            '</div>';
-                    }).join('');
-
+                var tab = subjectTab[sub.id] === 'videos' ? 'videos' : 'pdf';
+                var body = tab === 'pdf' ? pdfListHtml(sub, files) : videoListHtml(sub, videos);
+                var actions = tab === 'pdf'
+                    ? '<button class="btn btn-outline btn-sm" data-add-file="' + sub.id + '">+ ' + tp('add_file') + '</button>'
+                    : '<button class="btn btn-outline btn-sm" data-add-video="' + sub.id + '">+ ' + tp('add_video') + '</button>' +
+                      '<button class="btn btn-outline btn-sm" data-add-link="' + sub.id + '">+ ' + tp('add_link') + '</button>';
                 return '<div class="card subject-item" style="border-inline-start: 6px solid ' + esc(sub.color) + '">' +
                     '<div class="row-between">' +
                     '<h3>' + esc(sub.name) + '</h3>' +
                     '<button class="btn btn-outline btn-sm" data-del-subject="' + sub.id + '">' + t('delete') + '</button>' +
                     '</div>' +
-                    '<div class="subject-actions">' +
-                    '<button class="btn btn-outline btn-sm" data-add-file="' + sub.id + '">+ ' + tp('add_file') + '</button>' +
+                    '<div class="tabs-bar">' +
+                    '<button class="tab-btn' + (tab === 'pdf' ? ' active' : '') + '" data-stab-sub="' + sub.id + '" data-tab="pdf">' + tp('tab_pdf') + '</button>' +
+                    '<button class="tab-btn' + (tab === 'videos' ? ' active' : '') + '" data-stab-sub="' + sub.id + '" data-tab="videos">' + tp('tab_videos') + '</button>' +
                     '</div>' +
-                    '<div class="subject-files">' + filesHtml + '</div>' +
+                    '<div class="subject-actions">' + actions + '</div>' +
+                    '<div class="subject-files">' + body + '</div>' +
                     '</div>';
             }).join('');
 
@@ -226,31 +267,120 @@
 
         document.getElementById('addSubjectBtn').addEventListener('click', openSubjectModal);
 
+        app.querySelectorAll('[data-stab-sub]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                subjectTab[btn.getAttribute('data-stab-sub')] = btn.getAttribute('data-tab');
+                renderSubjects();
+            });
+        });
+
         app.querySelectorAll('[data-del-subject]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 var id = btn.getAttribute('data-del-subject');
                 Store.set('subjects', Store.get('subjects', []).filter(function (x) { return x.id !== id; }));
-                // حذف ملفات المادة المرتبطة
-                Store.get('files', []).forEach(function (f) {
-                    if (f.subjectId === id) deleteFileData(f.id).catch(console.error);
-                });
-                var remainingFiles = Store.get('files', []).filter(function (f) { return f.subjectId !== id; });
-                Store.set('files', remainingFiles);
+                Store.get('files', []).forEach(function (f) { if (f.subjectId === id) deleteFileData(f.id).catch(noop); });
+                Store.get('videos', []).forEach(function (v) { if (v.subjectId === id && v.kind === 'file') deleteFileData(v.id).catch(noop); });
+                Store.set('files', Store.get('files', []).filter(function (f) { return f.subjectId !== id; }));
+                Store.set('videos', Store.get('videos', []).filter(function (v) { return v.subjectId !== id; }));
                 renderSubjects();
             });
-        }); app.querySelectorAll('[data-add-file]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                var subId = btn.getAttribute('data-add-file');
-                openFilePicker(subId);
-            });
         });
-
+        app.querySelectorAll('[data-add-file]').forEach(function (btn) {
+            btn.addEventListener('click', function () { openFilePicker(btn.getAttribute('data-add-file')); });
+        });
         app.querySelectorAll('[data-open-pdf]').forEach(function (el) {
-            el.addEventListener('click', function () {
-                var fileId = el.getAttribute('data-open-pdf');
-                location.hash = '#/pdf?id=' + fileId;
-            });
+            el.addEventListener('click', function () { location.hash = '#/pdf?id=' + el.getAttribute('data-open-pdf'); });
         });
+        app.querySelectorAll('[data-add-video]').forEach(function (btn) {
+            btn.addEventListener('click', function () { openVideoPicker(btn.getAttribute('data-add-video')); });
+        });
+        app.querySelectorAll('[data-add-link]').forEach(function (btn) {
+            btn.addEventListener('click', function () { openLinkModal(btn.getAttribute('data-add-link')); });
+        });
+        app.querySelectorAll('[data-play-video]').forEach(function (btn) {
+            btn.addEventListener('click', function () { playVideo(btn.getAttribute('data-play-video')); });
+        });
+        app.querySelectorAll('[data-open-link]').forEach(function (btn) {
+            btn.addEventListener('click', function () { openExternal(btn.getAttribute('data-open-link')); });
+        });
+        app.querySelectorAll('[data-del-video]').forEach(function (btn) {
+            btn.addEventListener('click', function () { deleteVideo(btn.getAttribute('data-del-video')); });
+        });
+    }
+
+    function findVideo(id) {
+        return Store.get('videos', []).filter(function (v) { return v.id === id; })[0];
+    }
+
+    function openVideoPicker(subjectId) {
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'video/*';
+        input.onchange = function () {
+            var file = input.files[0];
+            if (!file) return;
+            var id = 'v_' + Date.now() + Math.random().toString(36).slice(2, 7);
+            putFileData(id, file).then(function () {
+                var list = Store.get('videos', []);
+                list.push({ id: id, subjectId: subjectId, name: file.name, kind: 'file' });
+                Store.set('videos', list);
+                subjectTab[subjectId] = 'videos';
+                renderSubjects();
+            }).catch(function () { alert(tp('video_save_error')); });
+        };
+        input.click();
+    }
+
+    function openLinkModal(subjectId) {
+        var overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML =
+            '<div class="modal">' +
+            '<h3>' + tp('add_link') + '</h3>' +
+            '<label>' + tp('link_title') + '</label>' +
+            '<input id="linkTitle" type="text">' +
+            '<label>' + tp('link_url') + '</label>' +
+            '<input id="linkUrl" type="url" dir="ltr" placeholder="https://">' +
+            '<div class="modal-actions">' +
+            '<button class="btn btn-outline" id="cancelBtn">' + t('cancel') + '</button>' +
+            '<button class="btn btn-primary" id="saveBtn">' + t('save') + '</button>' +
+            '</div></div>';
+        document.body.appendChild(overlay);
+        overlay.querySelector('#cancelBtn').addEventListener('click', function () { overlay.remove(); });
+        overlay.querySelector('#saveBtn').addEventListener('click', function () {
+            var raw = overlay.querySelector('#linkUrl').value.trim();
+            if (!isSafeUrl(raw)) { alert(tp('invalid_url')); return; }
+            var url = new URL(raw).href;
+            var title = overlay.querySelector('#linkTitle').value.trim() || new URL(url).hostname;
+            var list = Store.get('videos', []);
+            list.push({ id: 'v_' + Date.now() + Math.random().toString(36).slice(2, 7), subjectId: subjectId, name: title, kind: 'link', url: url });
+            Store.set('videos', list);
+            overlay.remove();
+            subjectTab[subjectId] = 'videos';
+            renderSubjects();
+        });
+    }
+
+    function openExternal(id) {
+        var v = findVideo(id);
+        if (v && isSafeUrl(v.url)) window.open(v.url, '_blank', 'noopener,noreferrer');
+    }
+
+    function playVideo(id) {
+        var v = findVideo(id);
+        if (!v) return;
+        getFileData(v.id).then(function (blob) {
+            if (!blob) { alert(tp('file_missing')); return; }
+            showMedia('video', blob, v.name);
+        }).catch(function () { alert(tp('file_missing')); });
+    }
+
+    function deleteVideo(id) {
+        var v = findVideo(id);
+        if (!v) return;
+        if (v.kind === 'file') deleteFileData(v.id).catch(noop);
+        Store.set('videos', Store.get('videos', []).filter(function (x) { return x.id !== id; }));
+        renderSubjects();
     }
 
     function openSubjectModal() {
@@ -480,7 +610,7 @@
             cb.addEventListener('change', function () {
                 var id = cb.getAttribute('data-task-toggle');
                 var list = Store.get('tasks', []);
-                list.forEach(function (x) { if (x.id === id) x.done = cb.checked; });
+                list.forEach(function (x) { if (x.id === id) { x.done = cb.checked; x.doneAt = cb.checked ? Store.toISODate(Store.getToday()) : null; } });
                 Store.set('tasks', list);
                 renderTasks();
             });
@@ -553,10 +683,34 @@
             '<button class="btn btn-primary" id="addExamBtn">+ ' + t('add_exam') + '</button>' +
             '</div>' +
             nextExamHtml +
-            '<div class="card"><h3>' + t('upcoming_schedule') + '</h3><p>' + t('no_upcoming_schedule') + '</p></div>' +
-            buildCalendarHtml(Store.getToday(), s);
+            scheduleHtml(exams, today, s) +
+            buildCalendarHtml(Store.getToday(), s, exams);
 
         document.getElementById('addExamBtn').addEventListener('click', openExamModal);
+        app.querySelectorAll('[data-del-exam]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var id = btn.getAttribute('data-del-exam');
+                Store.set('exams', Store.get('exams', []).filter(function (x) { return x.id !== id; }));
+                renderExams();
+            });
+        });
+    }
+
+    // كل الاختبارات مرتبة: القادمة أولاً ثم السابقة، مع زر حذف
+    function scheduleHtml(exams, today, s) {
+        var sorted = exams.slice().sort(function (a, b) {
+            var pastA = a.date < today, pastB = b.date < today;
+            if (pastA !== pastB) return pastA ? 1 : -1;
+            return a.date.localeCompare(b.date);
+        });
+        var rows = sorted.map(function (e) {
+            return '<div class="report-row' + (e.date < today ? ' past' : '') + '">' +
+                '<span><strong>' + esc(e.title) + '</strong><br>' + Store.formatDate(e.date, s.lang) + '</span>' +
+                '<button class="btn btn-outline btn-sm" data-del-exam="' + e.id + '">' + t('delete') + '</button>' +
+                '</div>';
+        }).join('');
+        return '<div class="card"><h3>' + t('upcoming_schedule') + '</h3>' +
+            (rows || '<p>' + t('no_upcoming_schedule') + '</p>') + '</div>';
     }
 
     function openExamModal() {
@@ -587,7 +741,7 @@
         });
     }
 
-    function buildCalendarHtml(date, s) {
+    function buildCalendarHtml(date, s, exams) {
         var d = new Date(date);
         var year = d.getFullYear();
         var month = d.getMonth();
@@ -612,13 +766,76 @@
         for (var day = 1; day <= daysInMonth; day++) {
             var iso = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
             var isToday = iso === todayIso;
-            cells += '<div class="cal-cell' + (isToday ? ' today' : '') + '">' + Store.formatNumber(day, s.numberStyle) + '</div>';
+            var hasExam = exams.some(function (e) { return e.date === iso; });
+            cells += '<div class="cal-cell' + (isToday ? ' today' : '') + (hasExam ? ' exam' : '') + '">' + Store.formatNumber(day, s.numberStyle) + '</div>';
         }
 
         return '<div class="card"><h3>' + monthName + '</h3><div class="cal-grid">' + headerDays + cells + '</div></div>';
     }
 
     // ===== NOTES =====
+    function attachmentIcon(att) { return att.type === 'image' ? '🖼️' : '📄'; }
+
+    function findAttachment(id) {
+        var found = null;
+        Store.get('notes', []).forEach(function (n) {
+            (n.attachments || []).forEach(function (a) { if (a.id === id) found = a; });
+        });
+        return found;
+    }
+
+    // عرض الملف في نافذة؛ الرابط المؤقت يُلغى عند الإغلاق
+    function showMedia(kind, blob, name) {
+        var url = URL.createObjectURL(blob);
+        var overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        var inner = kind === 'image'
+            ? '<img src="' + url + '" alt="">'
+            : kind === 'video'
+                ? '<video src="' + url + '" controls playsinline></video>'
+                : '<iframe src="' + url + '"></iframe>';
+        overlay.innerHTML =
+            '<div class="modal media-modal">' +
+            '<h3>' + esc(name) + '</h3>' +
+            '<div class="media-body">' + inner + '</div>' +
+            '<div class="modal-actions"><button class="btn btn-primary" id="closeMediaBtn">' + tp('close') + '</button></div>' +
+            '</div>';
+        document.body.appendChild(overlay);
+        function close() {
+            var v = overlay.querySelector('video');
+            if (v) v.pause();
+            URL.revokeObjectURL(url);
+            overlay.remove();
+        }
+        overlay.querySelector('#closeMediaBtn').addEventListener('click', close);
+        overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    }
+
+    function openAttachment(att) {
+        if (!att) return;
+        getFileData(att.id).then(function (blob) {
+            if (!blob) { alert(tp('file_missing')); return; }
+            showMedia(att.type, blob, att.name);
+        }).catch(function () { alert(tp('file_missing')); });
+    }
+
+    // تصغير الصور الكبيرة قبل الحفظ لتوفير المساحة
+    function shrinkImage(file) {
+        if (!/^image\//.test(file.type) || file.type === 'image/gif') return Promise.resolve(file);
+        return createImageBitmap(file).then(function (bmp) {
+            var scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+            if (scale === 1) { bmp.close(); return file; }
+            var c = document.createElement('canvas');
+            c.width = Math.round(bmp.width * scale);
+            c.height = Math.round(bmp.height * scale);
+            c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+            bmp.close();
+            return new Promise(function (resolve) {
+                c.toBlob(function (b) { resolve(b || file); }, 'image/jpeg', 0.85);
+            });
+        }).catch(function () { return file; });
+    }
+
     function renderNotes() {
         var app = document.getElementById('app');
         var notes = Store.get('notes', []);
@@ -628,6 +845,10 @@
             ? '<div class="card empty"><h3>' + t('no_notes') + '</h3></div>'
             : notes.map(function (note) {
                 var sub = subjects.filter(function (s) { return s.id === note.subjectId; })[0];
+                var atts = (note.attachments || []).map(function (att) {
+                    return '<button class="btn btn-outline btn-sm att-chip" data-open-att="' + att.id + '">' +
+                        attachmentIcon(att) + ' ' + esc(att.name) + '</button>';
+                }).join('');
                 return '<div class="card">' +
                     '<div class="row-between">' +
                     '<h3>' + esc(note.title) + '</h3>' +
@@ -635,6 +856,7 @@
                     '</div>' +
                     (sub ? '<div class="note-meta">' + esc(sub.name) + '</div>' : '') +
                     (note.content ? '<div class="note-content">' + esc(note.content) + '</div>' : '') +
+                    (atts ? '<div class="att-list">' + atts + '</div>' : '') +
                     '</div>';
             }).join('');
 
@@ -645,9 +867,15 @@
             '</div>' + listHtml;
 
         document.getElementById('addNoteBtn').addEventListener('click', openNoteModal);
+        app.querySelectorAll('[data-open-att]').forEach(function (btn) {
+            btn.addEventListener('click', function () { openAttachment(findAttachment(btn.getAttribute('data-open-att'))); });
+        });
         app.querySelectorAll('[data-del-note]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 var id = btn.getAttribute('data-del-note');
+                Store.get('notes', []).forEach(function (n) {
+                    if (n.id === id) (n.attachments || []).forEach(function (att) { deleteFileData(att.id).catch(noop); });
+                });
                 Store.set('notes', Store.get('notes', []).filter(function (x) { return x.id !== id; }));
                 renderNotes();
             });
@@ -657,7 +885,10 @@
     function openNoteModal() {
         var subjects = Store.get('subjects', []);
         var subjectOptions = '<option value="">' + t('no_subject') + '</option>' +
-            subjects.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + '</option>'; }).join(''); var overlay = document.createElement('div');
+            subjects.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + '</option>'; }).join('');
+        var pending = [];
+
+        var overlay = document.createElement('div');
         overlay.className = 'modal-overlay';
         overlay.innerHTML =
             '<div class="modal">' +
@@ -668,26 +899,78 @@
             '<select id="noteSubject">' + subjectOptions + '</select>' +
             '<label>' + t('note_content') + '</label>' +
             '<textarea id="noteContent"></textarea>' +
+            '<label>' + tp('attachments') + '</label>' +
+            '<div class="pill-group">' +
+            '<button class="btn btn-outline btn-sm" id="attFileBtn" type="button">' + tp('att_from_device') + '</button>' +
+            '<button class="btn btn-outline btn-sm" id="attCamBtn" type="button">' + tp('att_camera') + '</button>' +
+            '</div>' +
+            '<input id="attFileInput" type="file" accept="application/pdf,image/*" multiple hidden>' +
+            '<input id="attCamInput" type="file" accept="image/*" capture="environment" hidden>' +
+            '<div id="pendingList" class="att-list"></div>' +
             '<div class="modal-actions">' +
             '<button class="btn btn-outline" id="cancelBtn">' + t('cancel') + '</button>' +
             '<button class="btn btn-primary" id="saveBtn">' + t('save') + '</button>' +
             '</div>' +
             '</div>';
         document.body.appendChild(overlay);
+
+        var pendingBox = overlay.querySelector('#pendingList');
+        function renderPending() {
+            pendingBox.innerHTML = pending.map(function (p, i) {
+                return '<span class="att-chip">' + attachmentIcon(p) + ' ' + esc(p.name) +
+                    ' <button class="att-remove" type="button" data-rm="' + i + '">✕</button></span>';
+            }).join('');
+        }
+        pendingBox.addEventListener('click', function (e) {
+            var i = e.target.getAttribute('data-rm');
+            if (i !== null) { pending.splice(Number(i), 1); renderPending(); }
+        });
+
+        function addPicked(fileList) {
+            Array.prototype.forEach.call(fileList, function (file) {
+                var isPdf = file.type === 'application/pdf';
+                var isImg = /^image\//.test(file.type);
+                if (!isPdf && !isImg) return;
+                shrinkImage(file).then(function (blob) {
+                    pending.push({
+                        id: 'a_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+                        name: file.name,
+                        type: isPdf ? 'pdf' : 'image',
+                        blob: blob
+                    });
+                    renderPending();
+                });
+            });
+        }
+
+        overlay.querySelector('#attFileBtn').addEventListener('click', function () { overlay.querySelector('#attFileInput').click(); });
+        overlay.querySelector('#attCamBtn').addEventListener('click', function () { overlay.querySelector('#attCamInput').click(); });
+        overlay.querySelector('#attFileInput').addEventListener('change', function (e) { addPicked(e.target.files); e.target.value = ''; });
+        overlay.querySelector('#attCamInput').addEventListener('change', function (e) { addPicked(e.target.files); e.target.value = ''; });
+
         overlay.querySelector('#cancelBtn').addEventListener('click', function () { overlay.remove(); });
         overlay.querySelector('#saveBtn').addEventListener('click', function () {
             var title = overlay.querySelector('#noteTitle').value.trim();
             if (!title) return;
-            var list = Store.get('notes', []);
-            list.push({
-                id: 'n_' + Date.now(),
-                title: title,
-                subjectId: overlay.querySelector('#noteSubject').value,
-                content: overlay.querySelector('#noteContent').value
+            var saveBtn = overlay.querySelector('#saveBtn');
+            saveBtn.disabled = true;
+            Promise.all(pending.map(function (p) { return putFileData(p.id, p.blob); })).then(function () {
+                var list = Store.get('notes', []);
+                list.push({
+                    id: 'n_' + Date.now(),
+                    title: title,
+                    subjectId: overlay.querySelector('#noteSubject').value,
+                    content: overlay.querySelector('#noteContent').value,
+                    attachments: pending.map(function (p) { return { id: p.id, name: p.name, type: p.type }; })
+                });
+                Store.set('notes', list);
+                overlay.remove();
+                renderNotes();
+            }).catch(function () {
+                pending.forEach(function (p) { deleteFileData(p.id).catch(noop); });
+                saveBtn.disabled = false;
+                alert(tp('pdf_save_error'));
             });
-            Store.set('notes', list);
-            overlay.remove();
-            renderNotes();
         });
     }
 
@@ -853,6 +1136,7 @@
                 return '<div class="card"><div class="row-between">' +
                     '<strong>' + (x.subjectId ? esc(getSubjectName(x.subjectId)) : t('no_subject')) + '</strong>' +
                     '<span>' + x.date + ' ' + esc(x.time) + '</span>' +
+                    '<button class="btn btn-outline btn-sm" data-del-plan="' + x.id + '">' + t('delete') + '</button>' +
                     '</div></div>';
             }).join('');
 
@@ -864,6 +1148,13 @@
             '<div class="card"><h3>' + t('upcoming_sessions') + '</h3>' + listHtml + '</div>';
 
         document.getElementById('addPlanBtn').addEventListener('click', openPlanModal);
+        app.querySelectorAll('[data-del-plan]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var id = btn.getAttribute('data-del-plan');
+                Store.set('sessions', Store.get('sessions', []).filter(function (x) { return x.id !== id; }));
+                renderPlanner();
+            });
+        });
     }
 
     function getSubjectName(id) {
@@ -1044,7 +1335,7 @@
                 '<p class="hint">' + t('numbers_hint') + '</p>' +
                 '<div class="pill-group">' +
                 '<button class="pill' + (s.numberStyle === 'latin' ? ' active' : '') + '" data-num-set="latin">123</button>' +
-                '<button class="pill' + (s.numberStyle === 'arabic' ? ' active' : '') + '" data-num-set="arabic">۱۲۳</button>' +
+                '<button class="pill' + (s.numberStyle === 'arabic' ? ' active' : '') + '" data-num-set="arabic">١٢٣</button>' +
                 '</div>' +
                 '</div>' +
                 '<div class="card">' +
@@ -1180,7 +1471,7 @@
         if (!app) return;
         app.innerHTML =
             '<h1 class="page-title">' + t('privacy') + '</h1>' +
-            '<div class="card"><p>Your data is stored locally on this device only.</p></div>';
+            '<div class="card"><p>' + t('privacy_text') + '</p></div>';
     }
 
     Store.subscribe(function (key) {
