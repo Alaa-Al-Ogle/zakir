@@ -1,0 +1,38 @@
+import { json, readJson, currentUser, isOwner } from '../_lib/auth.js';
+
+export const KINDS = ['course', 'file', 'book', 'tool'];
+
+// Public: anyone can see the catalogue (no file links here)
+export async function onRequestGet({ env }) {
+  if (!env.DB) return json({ error: 'server' }, 500);
+  const rows = await env.DB.prepare(
+    'SELECT id, title, description, kind, price_syp AS priceSyp, created_at AS createdAt FROM products ORDER BY created_at DESC'
+  ).all();
+  return json({ products: rows.results || [] });
+}
+
+// Owner only: add a product
+export async function onRequestPost({ request, env }) {
+  if (!env.DB) return json({ error: 'server' }, 500);
+  const user = await currentUser(env, request);
+  if (!user) return json({ error: 'unauthorized' }, 401);
+  if (!isOwner(env, user)) return json({ error: 'forbidden' }, 403);
+
+  const parsed = await readJson(request, 10000);
+  if (parsed.error) return json({ error: parsed.error }, parsed.error === 'too_large' ? 413 : 400);
+
+  const title = String(parsed.value.title ?? '').trim();
+  const description = String(parsed.value.description ?? '').trim();
+  const kind = String(parsed.value.kind ?? '');
+  const price = Number(parsed.value.priceSyp);
+  if (!title || title.length > 200) return json({ error: 'bad_request' }, 400);
+  if (description.length > 2000) return json({ error: 'too_large' }, 413);
+  if (!KINDS.includes(kind)) return json({ error: 'bad_request' }, 400);
+  if (!Number.isInteger(price) || price < 0 || price > 1e12) return json({ error: 'bad_request' }, 400);
+
+  const id = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  await env.DB.prepare(
+    'INSERT INTO products (id, title, description, kind, price_syp, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).bind(id, title, description, kind, price, Date.now()).run();
+  return json({ id }, 201);
+}

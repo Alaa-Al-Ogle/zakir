@@ -104,3 +104,8 @@ export async function currentUser(env, request) {
     .bind(await sha256Hex(token), Date.now())
     .first();
 }
+
+// The one owner account (env.OWNER_EMAIL) may manage products and approve orders.
+export function isOwner(env, user) {
+  return !!(user && env.OWNER_EMAIL && user.email.toLowerCase() === String(env.OWNER_EMAIL).toLowerCase());
+}
