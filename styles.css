@@ -948,3 +948,19 @@ html[dir="rtl"] .side-nav {
 
 /* Tab groups: a group button opens its own row of tabs */
 .tabs-sub { margin-top: -6px; background: var(--green-100); }
+
+/* Side menu groups: two collapsible sections under Home and Settings */
+.nav-group { margin-top: 6px; }
+.nav-group > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 10px 14px;
+    font-weight: 700;
+    color: var(--green-900);
+    border-radius: 12px;
+    background: var(--green-100);
+}
+.nav-group > summary::-webkit-details-marker { display: none; }
+.nav-group > summary::after { content: '▾'; float: inline-end; }
+.nav-group:not([open]) > summary::after { content: '▸'; }
+.nav-group a { padding-inline-start: 26px; }

@@ -22,12 +22,12 @@
 
   <header class="app-header">
     <div class="header-inner">
+      <button class="icon-btn" id="menuBtn" aria-label="القائمة">☰</button>
       <a href="#/" class="brand">
         <span class="brand-icon">🎓</span>
         <span class="brand-text" id="brandText">ذاكر</span>
       </a>
       <div class="header-actions">
-        <button class="icon-btn" id="menuBtn">☰</button>
         <button class="avatar" id="avatarBtn">E</button>
       </div>
     </div>
@@ -36,18 +36,24 @@
   <nav class="side-nav" id="sideNav">
     <div class="side-nav-inner">
       <a href="#/" data-key="nav_home">الرئيسية</a>
-      <a href="#/subjects" data-key="nav_subjects">المواد</a>
-      <a href="#/notes" data-key="nav_notes">الملخصات</a>
-      <a href="#/planner" data-key="nav_planner">مخطط الدراسة</a>
-      <a href="#/timer" data-key="nav_timer">المؤقت</a>
-      <a href="#/week" data-key="nav_week">خطة الأسبوع</a>
-      <a href="#/cards" data-key="nav_cards">البطاقات</a>
-      <a href="#/products" data-key="nav_products">المنتجات</a>
-      <a href="#/search" data-key="nav_search">بحث</a>
-      <a href="#/tasks" data-key="nav_tasks">المهام والأهداف</a>
-      <a href="#/exams" data-key="nav_exams">الاختبارات والمواعيد</a>
-      <a href="#/stats" data-key="nav_stats">الإحصاءات</a>
       <a href="#/settings" data-key="nav_settings">الإعدادات</a>
+      <details class="nav-group" open>
+        <summary>الدراسة</summary>
+        <a href="#/subjects" data-key="nav_subjects">المواد</a>
+        <a href="#/notes" data-key="nav_notes">الملخصات</a>
+        <a href="#/planner" data-key="nav_planner">مخطط الدراسة</a>
+        <a href="#/timer" data-key="nav_timer">المؤقت</a>
+        <a href="#/week" data-key="nav_week">خطة الأسبوع</a>
+        <a href="#/cards" data-key="nav_cards">البطاقات</a>
+        <a href="#/search" data-key="nav_search">بحث</a>
+      </details>
+      <details class="nav-group" open>
+        <summary>المتابعة والأدوات</summary>
+        <a href="#/tasks" data-key="nav_tasks">المهام والأهداف</a>
+        <a href="#/exams" data-key="nav_exams">الاختبارات والمواعيد</a>
+        <a href="#/stats" data-key="nav_stats">الإحصاءات</a>
+        <a href="#/products" data-key="nav_products">المنتجات</a>
+      </details>
     </div>
   </nav>
   <div class="nav-overlay" id="navOverlay"></div>
