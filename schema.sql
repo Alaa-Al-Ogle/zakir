@@ -35,3 +35,13 @@ CREATE TABLE IF NOT EXISTS shared_notes (
   content TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+
+-- Products (courses, lecture files, books, tools). Only the owner writes here.
+CREATE TABLE IF NOT EXISTS products (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL,
+  price_syp INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
