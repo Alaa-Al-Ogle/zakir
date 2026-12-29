@@ -34,7 +34,10 @@ jobs:
       - name: Restore the signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/zakir.jks"
+        run: |
+          # Strip any spaces or line breaks added when the secret was pasted
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/zakir.jks"
+          test -s "$RUNNER_TEMP/zakir.jks" || { echo "::error::ANDROID_KEYSTORE_BASE64 is empty or invalid"; exit 1; }
 
       - name: Configure release signing
         env:
