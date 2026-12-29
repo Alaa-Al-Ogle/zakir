@@ -158,6 +158,7 @@
 
   function logout() {
     clearTimeout(pushTimer);
+    sessionStorage.removeItem('zakir.reconciled');
     api('/auth/logout', 'POST', {}).catch(noop).then(function () {
       syncState = 'ok';
       error = '';
