@@ -120,5 +120,30 @@
     refresh();
   })();
   </script>
+  <script>
+  // Inside the Android app: tell the user when a newer APK is published (the site itself updates by itself)
+  (function () {
+    var cap = window.Capacitor;
+    if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return;
+    var App = cap.Plugins && cap.Plugins.App;
+    if (!App) return;
+    App.getInfo().then(function (info) {
+      var current = parseInt(info.build || '0', 10);
+      return fetch('https://api.github.com/repos/Alaa-Al-Ogle/zakir/releases/latest', { headers: { accept: 'application/vnd.github+json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (rel) {
+          if (!rel || !rel.tag_name) return;
+          var latest = parseInt(String(rel.tag_name).replace(/^android-v/, ''), 10);
+          if (!latest || latest <= current) return;
+          var bar = document.createElement('a');
+          bar.href = 'https://github.com/Alaa-Al-Ogle/zakir/releases/latest/download/zakir.apk';
+          bar.className = 'install-row';
+          bar.style.cssText = 'position:fixed;bottom:12px;inset-inline:12px;z-index:60;';
+          bar.textContent = '⬆️ يتوفر إصدار جديد من التطبيق، اضغط للتحديث';
+          document.body.appendChild(bar);
+        });
+    }).catch(function () {});
+  })();
+  </script>
 </body>
 </html>

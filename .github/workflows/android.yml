@@ -73,6 +73,20 @@ jobs:
           open(p, 'w').write(s)
           PY
 
+      - name: Set the app version from the build number
+        run: |
+          python3 - <<'PY'
+          import os, re
+          p = 'android/app/build.gradle'
+          s = open(p).read()
+          n = os.environ['RUN_NUMBER']
+          s = re.sub(r'versionCode\s+\d+', 'versionCode ' + n, s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.' + n + '"', s, count=1)
+          open(p, 'w').write(s)
+          PY
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+
       - name: Build the release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
