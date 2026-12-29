@@ -1,0 +1,9 @@
+{
+  "appId": "com.zakir.app",
+  "appName": "ذاكر",
+  "webDir": "www",
+  "server": {
+    "url": "https://zakir-4yn.pages.dev/",
+    "cleartext": false
+  }
+}
