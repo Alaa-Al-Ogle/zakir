@@ -89,9 +89,20 @@
     var apk = document.getElementById('apkRow');
     var deferred = null;
     var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    // داخل تطبيق الأندرويد: ما في تثبيت ولا تحميل
+    var inNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
     function isInstalled() {
-      return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone ||
+      return inNativeApp || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone ||
         localStorage.getItem('zakir.installed') === '1';
+    }
+    // من المتصفح: نتأكد إن نسخة الموقع المثبتة موجودة على الجهاز
+    if (!inNativeApp && navigator.getInstalledRelatedApps) {
+      navigator.getInstalledRelatedApps().then(function (apps) {
+        if (apps && apps.length) {
+          localStorage.setItem('zakir.installed', '1');
+          refresh();
+        }
+      }).catch(function () {});
     }
     function refresh() {
       var installed = isInstalled();

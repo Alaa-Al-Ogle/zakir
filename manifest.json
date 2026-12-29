@@ -24,5 +24,11 @@
       "purpose": "any"
     }
   ],
-  "id": "./"
+  "id": "./",
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://zakir-4yn.pages.dev/manifest.json"
+    }
+  ]
 }
