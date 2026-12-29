@@ -45,3 +45,21 @@ CREATE TABLE IF NOT EXISTS products (
   price_syp INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
+
+-- Purchase requests. A buyer sends a Sham Cash reference; the owner approves or rejects it.
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  proof TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  decided_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS orders_user ON orders(user_id);
+
+-- Small site-wide settings, e.g. the payment instructions the owner edits
+CREATE TABLE IF NOT EXISTS site_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
