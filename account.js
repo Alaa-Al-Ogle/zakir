@@ -148,8 +148,10 @@
       var server = r.body.data;
       var local = localSnapshot();
       if (!server) return pushNow();
-      if (!hasData(local)) { replaceLocal(server); return location.reload(); }
-      if (window.confirm(tr('replace_confirm'))) { replaceLocal(server); return location.reload(); }
+      // Reload at most once per tab: a reload that starts the same check again would loop forever
+      var reloadOnce = function () { sessionStorage.setItem('zakir.reconciled', '1'); location.reload(); };
+      if (!hasData(local)) { replaceLocal(server); return reloadOnce(); }
+      if (window.confirm(tr('replace_confirm'))) { replaceLocal(server); return reloadOnce(); }
       return pushNow();
     }).catch(noop);
   }
@@ -295,7 +297,7 @@
       if (r.status === 401) return setAccount(null);
       if (r.ok) {
         setAccount(r.body.user);
-        if (!hasData(localSnapshot())) reconcile();
+        if (!hasData(localSnapshot()) && !sessionStorage.getItem('zakir.reconciled')) reconcile();
       }
     }).catch(noop); // offline: keep the cached account
   }
