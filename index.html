@@ -55,7 +55,7 @@
       </details>
       <a href="#/products" data-key="nav_products">المنتجات</a>
       <button class="install-row" id="installBtn" type="button" hidden>📲 تثبيت التطبيق</button>
-      <a class="install-row" href="https://github.com/Alaa-Al-Ogle/zakir/releases/latest/download/zakir.apk" download>📥 تحميل تطبيق أندرويد</a>
+      <a class="install-row" id="apkRow" href="https://github.com/Alaa-Al-Ogle/zakir/releases/latest/download/zakir.apk" download>📥 تحميل تطبيق أندرويد</a>
       <div class="install-row installed" id="installedRow" hidden>✓ التطبيق مثبت على الجهاز</div>
     </div>
   </nav>
@@ -86,6 +86,7 @@
   (function () {
     var btn = document.getElementById('installBtn');
     var done = document.getElementById('installedRow');
+    var apk = document.getElementById('apkRow');
     var deferred = null;
     var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
     function isInstalled() {
@@ -95,6 +96,8 @@
     function refresh() {
       var installed = isInstalled();
       done.hidden = !installed;
+      // بعد التثبيت ما في داعي لزر تحميل ملف APK
+      apk.hidden = installed;
       // iOS ما بيدعم زر التثبيت التلقائي: نعرض تعليمات بدلاً منه
       btn.hidden = installed || (!deferred && !isIos);
     }
