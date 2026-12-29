@@ -3,7 +3,7 @@
 // The server checks the owner on every write; this page only decides what to show.
 (function () {
   var KINDS = { course: 'كورس', file: 'ملف محاضرات', book: 'كتاب', tool: 'أداة' };
-  var STATUS = { pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض' };
+  var STATUS = { pending: 'بانتظار كود التفعيل', code_issued: 'تم توليد الكود، بانتظار التفعيل', approved: 'مفعّل', rejected: 'مرفوض' };
 
   function appEl() { return document.getElementById('app'); }
   function esc(v) {
@@ -32,6 +32,7 @@
       '<label>النوع<select class="settings-input" name="kind">' + opts + '</select></label>' +
       '<label>السعر (ل.س)<input class="settings-input" name="priceSyp" type="number" min="0" step="1" required value="' + esc(p ? p.priceSyp : '') + '"></label>' +
       '<label>الوصف<textarea class="settings-input" name="description" rows="3" maxlength="2000">' + esc(p ? p.description : '') + '</textarea></label>' +
+      '<label>رقم واتساب للتواصل (اختياري، مع رمز الدولة)<input class="settings-input" name="contactWhatsapp" dir="ltr" maxlength="21" placeholder="9639xxxxxxxx" value="' + esc(p && p.contactWhatsapp ? p.contactWhatsapp : '') + '"></label>' +
       '<div class="row-actions"><button class="btn-primary" type="submit">' + (p ? 'حفظ التعديل' : 'إضافة المنتج') + '</button>' +
       (p ? '<button class="btn-ghost" type="button" data-prod-cancel="1">إلغاء</button>' : '') + '</div>' +
       '<p class="muted" data-prod-msg></p></form>';
@@ -48,15 +49,20 @@
   function ordersAdminHtml(orders) {
     if (!orders.length) return '<p class="muted">لا توجد طلبات بعد.</p>';
     return orders.map(function (o) {
-      var actions = o.status === 'pending'
-        ? '<div class="row-actions"><button class="btn-primary" data-order-act="approved" data-order-id="' + esc(o.id) + '">موافقة</button>' +
-          '<button class="btn-ghost" data-order-act="rejected" data-order-id="' + esc(o.id) + '">رفض</button></div>'
-        : '';
+      var actions = '';
+      var codeLine = '';
+      if (o.status === 'pending') {
+        actions = '<div class="row-actions"><button class="btn-primary" data-code-issue="' + esc(o.id) + '">توليد كود التفعيل</button>' +
+          '<button class="btn-ghost" data-order-act="rejected" data-order-id="' + esc(o.id) + '">رفض</button></div>';
+      } else if (o.status === 'code_issued') {
+        codeLine = '<span>كود التفعيل: <strong dir="ltr">' + esc(o.code) + '</strong></span>';
+        actions = '<div class="row-actions"><button class="btn-ghost" data-order-act="rejected" data-order-id="' + esc(o.id) + '">إلغاء الطلب</button></div>';
+      }
       return '<div class="card order-card">' +
         '<strong>' + esc(o.productTitle) + '</strong>' +
         '<span class="muted">' + esc(o.buyerName) + ' · ' + esc(o.buyerEmail) + '</span>' +
         '<span>رقم الدفع: <bdi>' + esc(o.proof) + '</bdi></span>' +
-        '<span class="muted">الحالة: ' + esc(STATUS[o.status] || o.status) + '</span>' + actions + '</div>';
+        '<span class="muted">الحالة: ' + esc(STATUS[o.status] || o.status) + '</span>' + codeLine + actions + '</div>';
     }).join('');
   }
 
@@ -69,14 +75,24 @@
     }).join('');
   }
 
+  function contactHtml(p) {
+    if (!p.contactWhatsapp) return '';
+    var msg = encodeURIComponent('مرحباً، أريد شراء: ' + p.title);
+    return '<a class="btn-ghost" target="_blank" rel="noopener" href="https://wa.me/' + esc(p.contactWhatsapp.replace(/^\+/, '')) + '?text=' + msg + '">تواصل على واتساب</a>';
+  }
+
   function buttonFor(p, me, mine, manage) {
     if (manage) return '<div class="row-actions"><button class="btn-ghost" data-prod-edit="' + esc(p.id) + '">تعديل</button>' +
       '<button class="btn-ghost" data-prod-del="' + esc(p.id) + '">حذف</button></div>';
     if (!me) return '<span class="muted">سجّل الدخول من الإعدادات للشراء</span>';
     var state = mine[p.id];
-    if (state === 'approved') return '<span class="muted">✓ مشترى</span>';
-    if (state === 'pending') return '<span class="muted">طلبك قيد المراجعة</span>';
-    return '<button class="btn-primary" data-buy="' + esc(p.id) + '">شراء</button>';
+    if (state === 'approved') return '<span class="muted">✓ مفعّل عندك</span>';
+    if (state === 'pending') return '<span class="muted">طلبك بانتظار كود التفعيل من صاحب المنتج</span>' + contactHtml(p);
+    if (state === 'code_issued') {
+      return '<form class="row-actions" data-redeem="1"><input class="settings-input" name="code" dir="ltr" maxlength="10" placeholder="كود التفعيل" required>' +
+        '<button class="btn-primary" type="submit">تفعيل</button><p class="muted" data-redeem-msg></p></form>';
+    }
+    return '<div class="row-actions"><button class="btn-primary" data-buy="' + esc(p.id) + '">شراء</button>' + contactHtml(p) + '</div>';
   }
 
   function listHtml(items, ctx) {
@@ -107,7 +123,10 @@
       ordersP.then(function (ordersRes) {
         var orders = ordersRes && ordersRes.ok ? (ordersRes.body.orders || []) : [];
         var mine = {};
-        if (!manage) orders.forEach(function (o) { if (mine[o.productId] !== 'approved') mine[o.productId] = o.status; });
+        if (!manage) orders.forEach(function (o) {
+          if (o.status === 'rejected') return;
+          if (mine[o.productId] !== 'approved') mine[o.productId] = o.status;
+        });
 
         var html = '';
         if (manage) {
@@ -139,6 +158,26 @@
       msg.textContent = 'جاري الحفظ...';
       api('/payment-info', 'PUT', { text: e.target.text.value.trim() }).then(function (r) {
         msg.textContent = r.ok ? 'تم الحفظ.' : 'تعذّر الحفظ.';
+      });
+    });
+
+    body.querySelectorAll('[data-code-issue]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        api('/orders/' + encodeURIComponent(btn.getAttribute('data-code-issue')) + '/code', 'POST')
+          .then(function (r) { if (r.ok) render(); else alert('تعذّر توليد الكود.'); });
+      });
+    });
+
+    body.querySelectorAll('form[data-redeem]').forEach(function (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var msg = form.querySelector('[data-redeem-msg]');
+        msg.textContent = 'جاري التحقق...';
+        api('/redeem', 'POST', { code: form.code.value.trim().toUpperCase() }).then(function (r) {
+          if (r.ok) { render(); return; }
+          var code = r.body && r.body.error;
+          msg.textContent = code === 'too_many_attempts' ? 'محاولات كثيرة. انتظر 15 دقيقة.' : 'الكود غير صحيح لحسابك.';
+        });
       });
     });
 
@@ -182,7 +221,8 @@
       var msg = form.querySelector('[data-prod-msg]');
       var payload = {
         title: form.title.value.trim(), kind: form.kind.value,
-        priceSyp: Number(form.priceSyp.value), description: form.description.value.trim()
+        priceSyp: Number(form.priceSyp.value), description: form.description.value.trim(),
+        contactWhatsapp: form.contactWhatsapp.value.replace(/[\s-]/g, '')
       };
       msg.textContent = 'جاري الحفظ...';
       var req = id ? api('/products/' + encodeURIComponent(id), 'PUT', payload) : api('/products', 'POST', payload);
@@ -215,5 +255,26 @@
     });
   }
 
+  // Owner bell in the header: shows how many orders wait for a code, and opens the products page
+  function setupBell() {
+    var actions = document.querySelector('.header-actions');
+    if (!actions) return;
+    api('/auth/me', 'GET').then(function (me) {
+      if (!me.ok || !me.body.user || !me.body.user.isOwner) return;
+      api('/orders', 'GET').then(function (r) {
+        var pending = r.ok ? (r.body.orders || []).filter(function (o) { return o.status === 'pending'; }).length : 0;
+        var bell = document.createElement('button');
+        bell.className = 'icon-btn bell-btn';
+        bell.id = 'ownerBell';
+        bell.setAttribute('aria-label', 'الإشعارات');
+        bell.textContent = '🔔';
+        if (pending) bell.innerHTML += '<span class="bell-count">' + pending + '</span>';
+        bell.addEventListener('click', function () { location.hash = '#/products'; });
+        actions.insertBefore(bell, actions.firstChild);
+      });
+    });
+  }
+
   window.Products = { render: render };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupBell); else setupBell();
 })();

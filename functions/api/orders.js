@@ -11,7 +11,7 @@ export async function onRequestGet({ request, env }) {
 
   if (isOwner(env, user)) {
     const rows = await env.DB.prepare(
-      `SELECT o.id, o.status, o.proof, o.product_id AS productId, o.created_at AS createdAt, o.decided_at AS decidedAt,
+      `SELECT o.id, o.status, o.proof, o.code, o.product_id AS productId, o.created_at AS createdAt, o.decided_at AS decidedAt,
               p.title AS productTitle, u.email AS buyerEmail, u.name AS buyerName
        FROM orders o JOIN products p ON p.id = o.product_id JOIN users u ON u.id = o.user_id
        ORDER BY o.created_at DESC`
