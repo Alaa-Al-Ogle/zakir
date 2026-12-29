@@ -1,7 +1,9 @@
-// Courses catalogue. Everyone can see the list; only the owner sees the add/delete controls
-// (the server decides via canManage, and it checks again on every write).
+// Courses catalogue and sales. Everyone sees the list. Buyers see their own orders.
+// The owner sees the admin tools: add, edit, delete, payment instructions and order approval.
+// The server checks the owner on every write; this page only decides what to show.
 (function () {
   var KINDS = { course: 'كورس', file: 'ملف محاضرات', book: 'كتاب', tool: 'أداة' };
+  var STATUS = { pending: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض' };
 
   function appEl() { return document.getElementById('app'); }
   function esc(v) {
@@ -21,64 +23,194 @@
     });
   }
 
-  function listHtml(items, manage) {
+  function productFormHtml(p) {
+    var opts = Object.keys(KINDS).map(function (k) {
+      return '<option value="' + k + '"' + (p && p.kind === k ? ' selected' : '') + '>' + KINDS[k] + '</option>';
+    }).join('');
+    return '<form class="form-grid" data-prod-form="' + (p ? esc(p.id) : '') + '">' +
+      '<label>العنوان<input class="settings-input" name="title" maxlength="200" required value="' + esc(p ? p.title : '') + '"></label>' +
+      '<label>النوع<select class="settings-input" name="kind">' + opts + '</select></label>' +
+      '<label>السعر (ل.س)<input class="settings-input" name="priceSyp" type="number" min="0" step="1" required value="' + esc(p ? p.priceSyp : '') + '"></label>' +
+      '<label>الوصف<textarea class="settings-input" name="description" rows="3" maxlength="2000">' + esc(p ? p.description : '') + '</textarea></label>' +
+      '<div class="row-actions"><button class="btn-primary" type="submit">' + (p ? 'حفظ التعديل' : 'إضافة المنتج') + '</button>' +
+      (p ? '<button class="btn-ghost" type="button" data-prod-cancel="1">إلغاء</button>' : '') + '</div>' +
+      '<p class="muted" data-prod-msg></p></form>';
+  }
+
+  function paymentFormHtml(text) {
+    return '<div class="card"><h3>تعليمات الدفع (شام كاش)</h3>' +
+      '<form id="payForm" class="form-grid">' +
+      '<label>النص الذي يراه الزبون<textarea class="settings-input" name="text" rows="4" maxlength="1000">' + esc(text) + '</textarea></label>' +
+      '<button class="btn-primary" type="submit">حفظ التعليمات</button>' +
+      '<p class="muted" id="payMsg"></p></form></div>';
+  }
+
+  function ordersAdminHtml(orders) {
+    if (!orders.length) return '<p class="muted">لا توجد طلبات بعد.</p>';
+    return orders.map(function (o) {
+      var actions = o.status === 'pending'
+        ? '<div class="row-actions"><button class="btn-primary" data-order-act="approved" data-order-id="' + esc(o.id) + '">موافقة</button>' +
+          '<button class="btn-ghost" data-order-act="rejected" data-order-id="' + esc(o.id) + '">رفض</button></div>'
+        : '';
+      return '<div class="card order-card">' +
+        '<strong>' + esc(o.productTitle) + '</strong>' +
+        '<span class="muted">' + esc(o.buyerName) + ' · ' + esc(o.buyerEmail) + '</span>' +
+        '<span>رقم الدفع: <bdi>' + esc(o.proof) + '</bdi></span>' +
+        '<span class="muted">الحالة: ' + esc(STATUS[o.status] || o.status) + '</span>' + actions + '</div>';
+    }).join('');
+  }
+
+  function purchasesHtml(orders) {
+    var done = orders.filter(function (o) { return o.status === 'approved'; });
+    if (!done.length) return '<p class="muted">لم تشترِ أي منتج بعد.</p>';
+    return done.map(function (o) {
+      return '<div class="card product-card"><strong>' + esc(o.productTitle) + '</strong>' +
+        '<span class="muted">تمت الموافقة على الشراء</span></div>';
+    }).join('');
+  }
+
+  function buttonFor(p, me, mine, manage) {
+    if (manage) return '<div class="row-actions"><button class="btn-ghost" data-prod-edit="' + esc(p.id) + '">تعديل</button>' +
+      '<button class="btn-ghost" data-prod-del="' + esc(p.id) + '">حذف</button></div>';
+    if (!me) return '<span class="muted">سجّل الدخول من الإعدادات للشراء</span>';
+    var state = mine[p.id];
+    if (state === 'approved') return '<span class="muted">✓ مشترى</span>';
+    if (state === 'pending') return '<span class="muted">طلبك قيد المراجعة</span>';
+    return '<button class="btn-primary" data-buy="' + esc(p.id) + '">شراء</button>';
+  }
+
+  function listHtml(items, ctx) {
     if (!items.length) return '<p class="muted">لا توجد منتجات بعد.</p>';
     return items.map(function (p) {
-      return '<div class="card product-card">' +
+      return '<div class="card product-card" data-card="' + esc(p.id) + '">' +
         '<div class="product-head"><strong>' + esc(p.title) + '</strong>' +
         '<span class="product-kind">' + esc(KINDS[p.kind] || p.kind) + '</span></div>' +
         (p.description ? '<p class="product-desc">' + esc(p.description) + '</p>' : '') +
         '<div class="product-foot"><span class="product-price">' + price(p.priceSyp) + '</span>' +
-        (manage ? '<button class="btn-ghost" type="button" data-prod-del="' + esc(p.id) + '">حذف</button>' : '') +
-        '</div></div>';
+        buttonFor(p, ctx.me, ctx.mine, ctx.manage) + '</div></div>';
     }).join('');
-  }
-
-  function formHtml() {
-    var opts = Object.keys(KINDS).map(function (k) { return '<option value="' + k + '">' + KINDS[k] + '</option>'; }).join('');
-    return '<div class="card">' +
-      '<h3>إضافة منتج</h3>' +
-      '<form id="prodForm" class="form-grid">' +
-      '<label>العنوان<input class="settings-input" name="title" maxlength="200" required></label>' +
-      '<label>النوع<select class="settings-input" name="kind">' + opts + '</select></label>' +
-      '<label>السعر (ل.س)<input class="settings-input" name="priceSyp" type="number" min="0" step="1" required></label>' +
-      '<label>الوصف<textarea class="settings-input" name="description" rows="3" maxlength="2000"></textarea></label>' +
-      '<button class="btn-primary" type="submit">إضافة المنتج</button>' +
-      '<p class="muted" id="prodMsg"></p>' +
-      '</form></div>';
   }
 
   function render() {
     var app = appEl(); if (!app) return;
     app.innerHTML = '<div class="page-head"><h1>المنتجات</h1></div><div id="prodBody"><p class="muted">جاري التحميل...</p></div>';
-    api('/products', 'GET').then(function (res) {
+    Promise.all([api('/products', 'GET'), api('/auth/me', 'GET'), api('/payment-info', 'GET')]).then(function (res) {
       var body = document.getElementById('prodBody'); if (!body) return;
-      if (!res.ok) { body.innerHTML = '<p class="muted">تعذّر تحميل المنتجات.</p>'; return; }
-      var manage = !!res.body.canManage;
-      var items = res.body.products || [];
-      body.innerHTML = (manage ? formHtml() : '') + '<div class="product-list">' + listHtml(items, manage) + '</div>';
-      if (!manage) return;
+      var list = res[0];
+      if (!list.ok) { body.innerHTML = '<p class="muted">تعذّر تحميل المنتجات.</p>'; return; }
+      var manage = !!list.body.canManage;
+      var me = res[1].ok ? res[1].body.user : null;
+      var payText = res[2].ok ? res[2].body.text : '';
+      var items = list.body.products || [];
 
-      document.getElementById('prodForm').addEventListener('submit', function (e) {
-        e.preventDefault();
-        var f = e.target, msg = document.getElementById('prodMsg');
-        var payload = {
-          title: f.title.value.trim(), kind: f.kind.value,
-          priceSyp: Number(f.priceSyp.value), description: f.description.value.trim()
-        };
-        msg.textContent = 'جاري الحفظ...';
-        api('/products', 'POST', payload).then(function (r) {
-          if (r.ok) { render(); return; }
-          msg.textContent = 'تعذّر الحفظ، تأكد من البيانات.';
+      var ordersP = me ? api('/orders', 'GET') : Promise.resolve(null);
+      ordersP.then(function (ordersRes) {
+        var orders = ordersRes && ordersRes.ok ? (ordersRes.body.orders || []) : [];
+        var mine = {};
+        if (!manage) orders.forEach(function (o) { if (mine[o.productId] !== 'approved') mine[o.productId] = o.status; });
+
+        var html = '';
+        if (manage) {
+          html += formHtml(null) + paymentFormHtml(payText) +
+            '<h3>طلبات الشراء</h3><div class="product-list" id="ordersAdmin">' + ordersAdminHtml(orders) + '</div>';
+        }
+        if (me && !manage) {
+          html += '<h3>مشترياتي</h3><div class="product-list">' + purchasesHtml(orders) + '</div>';
+          html += '<div id="buyPanel"></div>';
+        }
+        html += '<h3>' + (manage ? 'كل المنتجات' : 'المنتجات') + '</h3><div class="product-list" id="prodList">' +
+          listHtml(items, { me: me, mine: mine, manage: manage }) + '</div>';
+        body.innerHTML = html;
+        bind(body, { manage: manage, items: items, payText: payText, me: me });
+      });
+    });
+  }
+
+  function formHtml(p) { return '<div class="card"><h3>' + (p ? 'تعديل المنتج' : 'إضافة منتج') + '</h3>' + productFormHtml(p) + '</div>'; }
+
+  function bind(body, ctx) {
+    var addForm = body.querySelector('form[data-prod-form=""]');
+    if (addForm) submitProduct(addForm, null);
+
+    var payForm = document.getElementById('payForm');
+    if (payForm) payForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var msg = document.getElementById('payMsg');
+      msg.textContent = 'جاري الحفظ...';
+      api('/payment-info', 'PUT', { text: e.target.text.value.trim() }).then(function (r) {
+        msg.textContent = r.ok ? 'تم الحفظ.' : 'تعذّر الحفظ.';
+      });
+    });
+
+    body.querySelectorAll('[data-order-act]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        api('/orders/' + encodeURIComponent(btn.getAttribute('data-order-id')), 'PUT', { status: btn.getAttribute('data-order-act') })
+          .then(function (r) { if (r.ok) render(); else alert('تعذّر تنفيذ الإجراء.'); });
+      });
+    });
+
+    body.querySelectorAll('[data-prod-del]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!confirm('حذف هذا المنتج؟ تنحذف معه الطلبات المرتبطة به.')) return;
+        api('/products/' + encodeURIComponent(btn.getAttribute('data-prod-del')), 'DELETE').then(function (r) {
+          if (r.ok) render(); else alert('تعذّر الحذف.');
         });
       });
-      body.querySelectorAll('[data-prod-del]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          if (!confirm('حذف هذا المنتج؟')) return;
-          api('/products/' + encodeURIComponent(btn.getAttribute('data-prod-del')), 'DELETE').then(function (r) {
-            if (r.ok) render(); else alert('تعذّر الحذف.');
-          });
-        });
+    });
+
+    body.querySelectorAll('[data-prod-edit]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-prod-edit');
+        var p = ctx.items.find(function (x) { return x.id === id; });
+        var card = body.querySelector('[data-card="' + id + '"]');
+        if (!p || !card) return;
+        card.outerHTML = '<div class="card" data-card="' + esc(id) + '">' + productFormHtml(p) + '</div>';
+        var form = body.querySelector('form[data-prod-form="' + id + '"]');
+        submitProduct(form, id);
+        form.querySelector('[data-prod-cancel]').addEventListener('click', render);
+      });
+    });
+
+    body.querySelectorAll('[data-buy]').forEach(function (btn) {
+      btn.addEventListener('click', function () { openBuy(btn.getAttribute('data-buy'), ctx); });
+    });
+  }
+
+  function submitProduct(form, id) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var msg = form.querySelector('[data-prod-msg]');
+      var payload = {
+        title: form.title.value.trim(), kind: form.kind.value,
+        priceSyp: Number(form.priceSyp.value), description: form.description.value.trim()
+      };
+      msg.textContent = 'جاري الحفظ...';
+      var req = id ? api('/products/' + encodeURIComponent(id), 'PUT', payload) : api('/products', 'POST', payload);
+      req.then(function (r) {
+        if (r.ok) render(); else msg.textContent = 'تعذّر الحفظ، تأكد من البيانات.';
+      });
+    });
+  }
+
+  function openBuy(productId, ctx) {
+    var panel = document.getElementById('buyPanel');
+    if (!panel) return;
+    panel.innerHTML = '<div class="card"><h3>طريقة الدفع</h3>' +
+      '<p style="white-space:pre-wrap">' + esc(ctx.payText || 'لم تُضف تعليمات الدفع بعد.') + '</p>' +
+      '<form id="buyForm" class="form-grid">' +
+      '<label>رقم العملية أو اسم المرسل من شام كاش<input class="settings-input" name="proof" maxlength="200" required></label>' +
+      '<button class="btn-primary" type="submit">إرسال طلب الشراء</button>' +
+      '<p class="muted" id="buyMsg"></p></form></div>';
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('buyForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var msg = document.getElementById('buyMsg');
+      msg.textContent = 'جاري الإرسال...';
+      api('/orders', 'POST', { productId: productId, proof: e.target.proof.value.trim() }).then(function (r) {
+        if (r.ok) { render(); return; }
+        var code = r.body && r.body.error;
+        msg.textContent = code === 'already_pending' ? 'عندك طلب قيد المراجعة لهذا المنتج.'
+          : code === 'already_owned' ? 'هذا المنتج مشترى عندك.' : 'تعذّر الإرسال، حاول مرة ثانية.';
       });
     });
   }

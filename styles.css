@@ -991,3 +991,7 @@ html[dir="rtl"] .side-nav {
 
 /* The hidden attribute must win over the install row's display rule */
 .install-row[hidden] { display: none; }
+
+/* Sales: buttons row, order cards */
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.order-card { display: grid; gap: 6px; }
