@@ -82,11 +82,13 @@
   }
 
   function buttonFor(p, me, mine, manage) {
-    if (manage) return '<div class="row-actions"><button class="btn-ghost" data-prod-edit="' + esc(p.id) + '">تعديل</button>' +
+    if (manage) return '<div class="row-actions"><button class="btn-ghost" data-lessons="' + esc(p.id) + '">الدروس</button>' +
+      '<button class="btn-ghost" data-prod-edit="' + esc(p.id) + '">تعديل</button>' +
       '<button class="btn-ghost" data-prod-del="' + esc(p.id) + '">حذف</button></div>';
     if (!me) return '<span class="muted">سجّل الدخول من الإعدادات للشراء</span>';
     var state = mine[p.id];
-    if (state === 'approved') return '<span class="muted">✓ مفعّل عندك</span>';
+    if (state === 'approved') return '<div class="row-actions"><span class="muted">✓ مفعّل عندك</span>' +
+      '<button class="btn-primary" data-lessons="' + esc(p.id) + '">فتح الدروس</button></div>';
     if (state === 'pending') return '<span class="muted">طلبك بانتظار كود التفعيل من صاحب المنتج</span>' + contactHtml(p);
     if (state === 'code_issued') {
       return '<form class="row-actions" data-redeem="1"><input class="settings-input" name="code" dir="ltr" maxlength="10" placeholder="كود التفعيل" required>' +
@@ -188,6 +190,10 @@
       });
     });
 
+    body.querySelectorAll('[data-lessons]').forEach(function (btn) {
+      btn.addEventListener('click', function () { openLessons(btn.getAttribute('data-lessons'), ctx.manage); });
+    });
+
     body.querySelectorAll('[data-prod-del]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (!confirm('حذف هذا المنتج؟ تنحذف معه الطلبات المرتبطة به.')) return;
@@ -229,6 +235,74 @@
       req.then(function (r) {
         if (r.ok) render(); else msg.textContent = 'تعذّر الحفظ، تأكد من البيانات.';
       });
+    });
+  }
+
+  // YouTube ID from a full link or a bare ID
+  function youtubeIdFrom(text) {
+    var t = String(text || '').trim();
+    var m = t.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})/);
+    if (m) return m[1];
+    return /^[A-Za-z0-9_-]{11}$/.test(t) ? t : '';
+  }
+
+  function playerHtml(id) {
+    return '<div class="lesson-player"><iframe src="https://www.youtube-nocookie.com/embed/' + esc(id) +
+      '?rel=0&modestbranding=1" title="درس" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+  }
+
+  function openLessons(productId, manage) {
+    var panel = document.getElementById('buyPanel');
+    var card = document.querySelector('[data-card="' + productId + '"]');
+    var target = panel && !manage ? panel : document.getElementById('lessonsPanel');
+    if (!target) {
+      target = document.createElement('div');
+      target.id = 'lessonsPanel';
+      if (card) card.insertAdjacentElement('afterend', target);
+      else document.getElementById('prodBody').appendChild(target);
+    }
+    target.innerHTML = '<div class="card"><p class="muted">جاري التحميل...</p></div>';
+    api('/products/' + encodeURIComponent(productId) + '/lessons', 'GET').then(function (r) {
+      if (!r.ok) { target.innerHTML = '<div class="card"><p class="muted">ما عندك صلاحية لعرض هذه الدروس.</p></div>'; return; }
+      var list = r.body.lessons || [];
+      var html = '<div class="card"><h3>الدروس</h3>';
+      if (!list.length) html += '<p class="muted">لا توجد دروس بعد.</p>';
+      list.forEach(function (l) {
+        html += '<div class="lesson-row"><strong>' + esc(l.title) + '</strong>' +
+          '<div class="row-actions"><button class="btn-ghost" data-play="' + esc(l.youtubeId) + '">تشغيل</button>' +
+          (manage ? '<button class="btn-ghost" data-lesson-del="' + esc(l.id) + '">حذف</button>' : '') + '</div></div>';
+      });
+      html += '<div class="lesson-stage"></div>';
+      if (manage) {
+        html += '<form class="form-grid" id="lessonForm"><label>عنوان الدرس<input class="settings-input" name="title" maxlength="200" required></label>' +
+          '<label>رابط الفيديو على يوتيوب (غير مدرج)<input class="settings-input" name="link" dir="ltr" required></label>' +
+          '<button class="btn-primary" type="submit">إضافة الدرس</button><p class="muted" id="lessonMsg"></p></form>';
+      }
+      html += '</div>';
+      target.innerHTML = html;
+      target.querySelectorAll('[data-play]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          target.querySelector('.lesson-stage').innerHTML = playerHtml(b.getAttribute('data-play'));
+        });
+      });
+      target.querySelectorAll('[data-lesson-del]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (!confirm('حذف هذا الدرس؟')) return;
+          api('/lessons/' + encodeURIComponent(b.getAttribute('data-lesson-del')), 'DELETE').then(function (x) {
+            if (x.ok) openLessons(productId, manage); else alert('تعذّر الحذف.');
+          });
+        });
+      });
+      var form = target.querySelector('#lessonForm');
+      if (form) form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var msg = document.getElementById('lessonMsg');
+        var yt = youtubeIdFrom(form.link.value);
+        if (!yt) { msg.textContent = 'الرابط غير صحيح.'; return; }
+        api('/products/' + encodeURIComponent(productId) + '/lessons', 'POST', { title: form.title.value.trim(), youtubeId: yt })
+          .then(function (x) { if (x.ok) openLessons(productId, manage); else msg.textContent = 'تعذّر الحفظ.'; });
+      });
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
 
