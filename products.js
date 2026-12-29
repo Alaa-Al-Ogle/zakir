@@ -148,7 +148,10 @@
         if (manage) {
           html += formHtml(null) + paymentFormHtml(payText) +
             '<h3>طلبات الشراء</h3><div class="product-list" id="ordersAdmin">' + ordersAdminHtml(orders) + '</div>' +
-            '<div class="card"><h3>نسخة احتياطية</h3><p class="muted">ملف JSON فيه الحسابات والمنتجات والطلبات والدروس، بدون كلمات المرور.</p>' +
+            '<div class="card"><h3>إعادة تعيين كلمة مرور زبون</h3><p class="muted">أدخل إيميل الزبون، وترسل له كلمة المرور المؤقتة على واتساب. وتنتهي جلساته على كل الأجهزة.</p>' +
+            '<form id="resetForm" class="form-grid"><input class="settings-input" name="email" type="email" dir="ltr" required placeholder="email@example.com">' +
+            '<button class="btn-primary" type="submit">توليد كلمة مرور مؤقتة</button><p class="muted" id="resetMsg"></p></form></div>' +
+                        '<div class="card"><h3>نسخة احتياطية</h3><p class="muted">ملف JSON فيه الحسابات والمنتجات والطلبات والدروس، بدون كلمات المرور.</p>' +
             '<a class="btn-primary" href="/api/admin/backup" download>تنزيل نسخة احتياطية</a></div>';
         }
         if (me && !manage) {
@@ -194,6 +197,17 @@
   function bind(body, ctx) {
     var addForm = body.querySelector('form[data-prod-form=""]');
     if (addForm) submitProduct(addForm, null);
+
+    var resetForm = document.getElementById('resetForm');
+    if (resetForm) resetForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var msg = document.getElementById('resetMsg');
+      msg.textContent = 'جاري...';
+      api('/admin/reset-password', 'POST', { email: e.target.email.value.trim().toLowerCase() }).then(function (r) {
+        if (r.ok) { msg.textContent = 'كلمة المرور المؤقتة: ' + r.body.tempPassword; e.target.reset(); return; }
+        msg.textContent = r.status === 404 ? 'ما في حساب بهذا الإيميل.' : 'تعذّر التنفيذ.';
+      });
+    });
 
     var payForm = document.getElementById('payForm');
     if (payForm) payForm.addEventListener('submit', function (e) {
