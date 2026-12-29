@@ -82,5 +82,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="android-v${{ github.run_number }}"
-          cp android/app/build/outputs/apk/release/app-release.apk "zakir-${TAG}.apk"
-          gh release create "$TAG" "zakir-${TAG}.apk" --title "ذاكر Android ${TAG}" --notes "نسخة أندرويد من ذاكر. نزّل الملف وثبّته، ويلزم السماح بالتثبيت من هذا المصدر."
+          cp android/app/build/outputs/apk/release/app-release.apk zakir.apk
+          gh release create "$TAG" zakir.apk --latest --title "ذاكر Android ${TAG}" --notes "نسخة أندرويد من ذاكر. نزّل الملف وثبّته، ويلزم السماح بالتثبيت من هذا المصدر."
