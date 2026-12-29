@@ -19,6 +19,7 @@
       e_name_required: 'اكتب اسماً (حتى 60 حرفاً).',
       e_email_taken: 'هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من ذلك.',
       e_invalid_credentials: 'البريد أو كلمة المرور غير صحيحة.',
+      e_too_many_attempts: 'محاولات كثيرة فاشلة. انتظر 15 دقيقة ثم حاول مرة ثانية.',
       e_server: 'حدث خطأ في الخادم. حاول لاحقاً.',
       switch_to_register: 'ليس لديك حساب؟ أنشئ واحداً.', busy: 'جاري التنفيذ...',
       devices: 'الأجهزة المسجّلة الدخول', this_device: 'هذا الجهاز', last_seen: 'آخر نشاط', sign_out_device: 'تسجيل الخروج من هذا الجهاز'
@@ -37,6 +38,7 @@
       e_name_required: 'Enter a name (up to 60 characters).',
       e_email_taken: 'This email is already registered. Sign in instead.',
       e_invalid_credentials: 'Wrong email or password.',
+      e_too_many_attempts: 'Too many failed attempts. Wait 15 minutes and try again.',
       e_server: 'Server error. Try again later.',
       switch_to_register: 'No account? Create one.', busy: 'Please wait...',
       devices: 'Signed-in devices', this_device: 'This device', last_seen: 'Last active', sign_out_device: 'Sign out this device'

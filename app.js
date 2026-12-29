@@ -1516,7 +1516,8 @@
         if (!app) return;
         app.innerHTML =
             '<h1 class="page-title">' + t('privacy') + '</h1>' +
-            '<div class="card"><p>' + t('privacy_text') + '</p></div>';
+            '<div class="card"><h3>' + t('privacy') + '</h3><p>' + t('privacy_text') + '</p></div>' +
+            '<div class="card"><h3>' + t('terms') + '</h3><p>' + t('terms_text') + '</p></div>';
     }
 
     Store.subscribe(function (key) {
