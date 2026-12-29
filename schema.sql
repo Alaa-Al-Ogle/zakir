@@ -70,3 +70,7 @@ CREATE TABLE IF NOT EXISTS login_failures (
   at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS login_failures_key ON login_failures(key);
+
+-- Added with the activation-code flow
+ALTER TABLE products ADD COLUMN contact_whatsapp TEXT;
+ALTER TABLE orders ADD COLUMN code TEXT;

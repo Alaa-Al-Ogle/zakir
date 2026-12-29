@@ -109,3 +109,10 @@ export async function currentUser(env, request) {
 export function isOwner(env, user) {
   return !!(user && env.OWNER_EMAIL && user.email.toLowerCase() === String(env.OWNER_EMAIL).toLowerCase());
 }
+
+// Activation code the owner gives a buyer: 10 characters, no look-alike letters (I, O) or digits (0, 1)
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export function newActivationCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+}

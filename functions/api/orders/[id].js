@@ -1,6 +1,6 @@
 import { json, readJson, currentUser, isOwner } from '../../_lib/auth.js';
 
-// Owner only: approve or reject a pending order
+// Owner only: reject a pending order
 export async function onRequestPut({ request, env, params }) {
   if (!env.DB) return json({ error: 'server' }, 500);
   const user = await currentUser(env, request);
@@ -12,11 +12,12 @@ export async function onRequestPut({ request, env, params }) {
   const parsed = await readJson(request, 200);
   if (parsed.error) return json({ error: parsed.error }, 400);
   const status = parsed.value.status;
-  if (status !== 'approved' && status !== 'rejected') return json({ error: 'bad_request' }, 400);
+  // Approval now happens through the activation code (see orders/[id]/code.js); here the owner can only reject
+  if (status !== 'rejected') return json({ error: 'bad_request' }, 400);
 
   const res = await env.DB.prepare(
-    "UPDATE orders SET status = ?, decided_at = ? WHERE id = ? AND status = 'pending'"
-  ).bind(status, Date.now(), id).run();
+    "UPDATE orders SET status = 'rejected', code = NULL, decided_at = ? WHERE id = ? AND status IN ('pending', 'code_issued')"
+  ).bind(Date.now(), id).run();
   if (!res.meta || res.meta.changes === 0) return json({ error: 'not_found' }, 404);
   return json({ ok: true });
 }
