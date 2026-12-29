@@ -74,3 +74,14 @@ CREATE INDEX IF NOT EXISTS login_failures_key ON login_failures(key);
 -- Added with the activation-code flow
 ALTER TABLE products ADD COLUMN contact_whatsapp TEXT;
 ALTER TABLE orders ADD COLUMN code TEXT;
+
+-- Course lessons. Only the YouTube ID is stored; it is sent to owners and approved buyers only.
+CREATE TABLE IF NOT EXISTS lessons (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  youtube_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lessons_product ON lessons(product_id);

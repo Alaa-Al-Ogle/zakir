@@ -12,6 +12,7 @@ export async function onRequestDelete({ request, env, params }) {
   const id = String(params.id || '');
   if (!/^[0-9a-f]{24}$/.test(id)) return json({ error: 'not_found' }, 404);
   await env.DB.prepare('DELETE FROM orders WHERE product_id = ?').bind(id).run();
+  await env.DB.prepare('DELETE FROM lessons WHERE product_id = ?').bind(id).run();
   const res = await env.DB.prepare('DELETE FROM products WHERE id = ?').bind(id).run();
   if (!res.meta || res.meta.changes === 0) return json({ error: 'not_found' }, 404);
   return json({ ok: true });
