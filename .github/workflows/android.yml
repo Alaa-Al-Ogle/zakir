@@ -31,6 +31,15 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Apply the app icon
+        run: |
+          RES=android/app/src/main/res
+          # Use our PNG icons instead of the default; drop adaptive XML so the PNGs are used
+          rm -f $RES/mipmap-anydpi-v26/ic_launcher*.xml
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp android-icons/mipmap-$d/*.png $RES/mipmap-$d/
+          done
+
       - name: Restore the signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
