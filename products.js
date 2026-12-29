@@ -5,6 +5,10 @@
   var KINDS = { course: 'كورس', file: 'ملف محاضرات', book: 'كتاب', tool: 'أداة' };
   var STATUS = { pending: 'بانتظار كود التفعيل', code_issued: 'تم توليد الكود، بانتظار التفعيل', approved: 'مفعّل', rejected: 'مرفوض' };
 
+  var filterState = { q: '', kind: '', max: '' };
+  var keepFocus = null;
+  var SEEN_KEY = 'zakir.seenApproved';
+
   function appEl() { return document.getElementById('app'); }
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -32,6 +36,7 @@
       '<label>النوع<select class="settings-input" name="kind">' + opts + '</select></label>' +
       '<label>السعر (ل.س)<input class="settings-input" name="priceSyp" type="number" min="0" step="1" required value="' + esc(p ? p.priceSyp : '') + '"></label>' +
       '<label>الوصف<textarea class="settings-input" name="description" rows="3" maxlength="2000">' + esc(p ? p.description : '') + '</textarea></label>' +
+      '<label>رابط صورة الغلاف (اختياري، يبدأ بـ https)<input class="settings-input" name="imageUrl" dir="ltr" maxlength="500" value="' + esc(p && p.imageUrl ? p.imageUrl : '') + '"></label>' +
       '<label>رقم واتساب للتواصل (اختياري، مع رمز الدولة)<input class="settings-input" name="contactWhatsapp" dir="ltr" maxlength="21" placeholder="9639xxxxxxxx" value="' + esc(p && p.contactWhatsapp ? p.contactWhatsapp : '') + '"></label>' +
       '<div class="row-actions"><button class="btn-primary" type="submit">' + (p ? 'حفظ التعديل' : 'إضافة المنتج') + '</button>' +
       (p ? '<button class="btn-ghost" type="button" data-prod-cancel="1">إلغاء</button>' : '') + '</div>' +
@@ -101,6 +106,7 @@
     if (!items.length) return '<p class="muted">لا توجد منتجات بعد.</p>';
     return items.map(function (p) {
       return '<div class="card product-card" data-card="' + esc(p.id) + '">' +
+        (p.imageUrl ? '<img class="product-cover" src="' + esc(p.imageUrl) + '" alt="" loading="lazy">' : '') +
         '<div class="product-head"><strong>' + esc(p.title) + '</strong>' +
         '<span class="product-kind">' + esc(KINDS[p.kind] || p.kind) + '</span></div>' +
         (p.description ? '<p class="product-desc">' + esc(p.description) + '</p>' : '') +
@@ -131,20 +137,56 @@
         });
 
         var html = '';
+        if (!manage && me) {
+          var seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]');
+          var fresh = orders.filter(function (o) { return o.status === 'approved' && seen.indexOf(o.id) === -1; });
+          fresh.forEach(function (o) {
+            html += '<div class="card approved-banner">🎉 تم تفعيل: <strong>' + esc(o.productTitle) + '</strong></div>';
+          });
+          localStorage.setItem(SEEN_KEY, JSON.stringify(seen.concat(fresh.map(function (o) { return o.id; }))));
+        }
         if (manage) {
           html += formHtml(null) + paymentFormHtml(payText) +
-            '<h3>طلبات الشراء</h3><div class="product-list" id="ordersAdmin">' + ordersAdminHtml(orders) + '</div>';
+            '<h3>طلبات الشراء</h3><div class="product-list" id="ordersAdmin">' + ordersAdminHtml(orders) + '</div>' +
+            '<div class="card"><h3>نسخة احتياطية</h3><p class="muted">ملف JSON فيه الحسابات والمنتجات والطلبات والدروس، بدون كلمات المرور.</p>' +
+            '<a class="btn-primary" href="/api/admin/backup" download>تنزيل نسخة احتياطية</a></div>';
         }
         if (me && !manage) {
           html += '<h3>مشترياتي</h3><div class="product-list">' + purchasesHtml(orders) + '</div>';
           html += '<div id="buyPanel"></div>';
         }
+        var shown = items.filter(function (p) {
+          var f = filterState;
+          return (!f.q || (p.title + ' ' + (p.description || '')).toLowerCase().indexOf(f.q.toLowerCase()) !== -1) &&
+            (!f.kind || p.kind === f.kind) && (!f.max || p.priceSyp <= Number(f.max));
+        });
+        var kindOpts = '<option value="">كل الأنواع</option>' + Object.keys(KINDS).map(function (k) {
+          return '<option value="' + k + '"' + (filterState.kind === k ? ' selected' : '') + '>' + KINDS[k] + '</option>';
+        }).join('');
+        html += '<div class="card filter-bar">' +
+          '<input class="settings-input" id="fQ" placeholder="ابحث في المنتجات" value="' + esc(filterState.q) + '">' +
+          '<select class="settings-input" id="fK">' + kindOpts + '</select>' +
+          '<input class="settings-input" id="fP" type="number" min="0" placeholder="أقصى سعر" value="' + esc(filterState.max) + '">' +
+          '</div>';
         html += '<h3>' + (manage ? 'كل المنتجات' : 'المنتجات') + '</h3><div class="product-list" id="prodList">' +
-          listHtml(items, { me: me, mine: mine, manage: manage }) + '</div>';
+          listHtml(shown, { me: me, mine: mine, manage: manage }) + '</div>';
         body.innerHTML = html;
         bind(body, { manage: manage, items: items, payText: payText, me: me });
+        bindFilters(body);
+        if (keepFocus) {
+          var el = document.getElementById(keepFocus);
+          if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+          keepFocus = null;
+        }
       });
     });
+  }
+
+  function bindFilters(body) {
+    var q = body.querySelector('#fQ'), k = body.querySelector('#fK'), p = body.querySelector('#fP');
+    if (q) q.addEventListener('input', function () { filterState.q = q.value; keepFocus = 'fQ'; render(); });
+    if (k) k.addEventListener('change', function () { filterState.kind = k.value; render(); });
+    if (p) p.addEventListener('input', function () { filterState.max = p.value; keepFocus = 'fP'; render(); });
   }
 
   function formHtml(p) { return '<div class="card"><h3>' + (p ? 'تعديل المنتج' : 'إضافة منتج') + '</h3>' + productFormHtml(p) + '</div>'; }
@@ -228,7 +270,8 @@
       var payload = {
         title: form.title.value.trim(), kind: form.kind.value,
         priceSyp: Number(form.priceSyp.value), description: form.description.value.trim(),
-        contactWhatsapp: form.contactWhatsapp.value.replace(/[\s-]/g, '')
+        contactWhatsapp: form.contactWhatsapp.value.replace(/[\s-]/g, ''),
+        imageUrl: form.imageUrl.value.trim()
       };
       msg.textContent = 'جاري الحفظ...';
       var req = id ? api('/products/' + encodeURIComponent(id), 'PUT', payload) : api('/products', 'POST', payload);
