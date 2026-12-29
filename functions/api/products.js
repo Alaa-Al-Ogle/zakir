@@ -6,7 +6,7 @@ export const KINDS = ['course', 'file', 'book', 'tool'];
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return json({ error: 'server' }, 500);
   const rows = await env.DB.prepare(
-    'SELECT id, title, description, kind, price_syp AS priceSyp, contact_whatsapp AS contactWhatsapp, created_at AS createdAt FROM products ORDER BY created_at DESC'
+    'SELECT id, title, description, kind, price_syp AS priceSyp, contact_whatsapp AS contactWhatsapp, image_url AS imageUrl, created_at AS createdAt FROM products ORDER BY created_at DESC'
   ).all();
   // canManage tells the page whether to show owner controls; the owner email itself is never sent
   const user = await currentUser(env, request);
@@ -33,10 +33,12 @@ export async function onRequestPost({ request, env }) {
   if (!Number.isInteger(price) || price < 0 || price > 1e12) return json({ error: 'bad_request' }, 400);
   const contact = String(parsed.value.contactWhatsapp ?? '').trim();
   if (contact && !/^\+?[0-9]{6,20}$/.test(contact)) return json({ error: 'bad_request' }, 400);
+  const imageUrl = String(parsed.value.imageUrl ?? '').trim();
+  if (imageUrl && (imageUrl.length > 500 || !/^https:\/\//.test(imageUrl))) return json({ error: 'bad_request' }, 400);
 
   const id = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
   await env.DB.prepare(
-    'INSERT INTO products (id, title, description, kind, price_syp, contact_whatsapp, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  ).bind(id, title, description, kind, price, contact || null, Date.now()).run();
+    'INSERT INTO products (id, title, description, kind, price_syp, contact_whatsapp, image_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(id, title, description, kind, price, contact || null, imageUrl || null, Date.now()).run();
   return json({ id }, 201);
 }

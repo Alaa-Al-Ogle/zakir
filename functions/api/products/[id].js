@@ -40,10 +40,12 @@ export async function onRequestPut({ request, env, params }) {
   if (!Number.isInteger(price) || price < 0 || price > 1e12) return json({ error: 'bad_request' }, 400);
   const contact = String(parsed.value.contactWhatsapp ?? '').trim();
   if (contact && !/^\+?[0-9]{6,20}$/.test(contact)) return json({ error: 'bad_request' }, 400);
+  const imageUrl = String(parsed.value.imageUrl ?? '').trim();
+  if (imageUrl && (imageUrl.length > 500 || !/^https:\/\//.test(imageUrl))) return json({ error: 'bad_request' }, 400);
 
   const res = await env.DB.prepare(
-    'UPDATE products SET title = ?, description = ?, kind = ?, price_syp = ?, contact_whatsapp = ? WHERE id = ?'
-  ).bind(title, description, kind, price, contact || null, id).run();
+    'UPDATE products SET title = ?, description = ?, kind = ?, price_syp = ?, contact_whatsapp = ?, image_url = ? WHERE id = ?'
+  ).bind(title, description, kind, price, contact || null, imageUrl || null, id).run();
   if (!res.meta || res.meta.changes === 0) return json({ error: 'not_found' }, 404);
   return json({ ok: true });
 }
