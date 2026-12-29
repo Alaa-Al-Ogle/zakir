@@ -188,9 +188,23 @@
       '<p class="hint">' + (syncState === 'pending' ? tr('sync_pending') : tr('sync_on')) + '</p>' +
       '<p class="hint">' + tr('sync_note') + '</p>' +
       '<button class="btn btn-outline" id="acctLogout" type="button">' + tr('logout') + '</button>' +
+      '<h4 class="devices-title">تغيير كلمة المرور</h4>' +
+      '<form id="pwForm" class="form-grid">' +
+      '<input class="settings-input" type="password" name="current" placeholder="كلمة المرور الحالية" required autocomplete="current-password">' +
+      '<input class="settings-input" type="password" name="next" placeholder="كلمة المرور الجديدة (8 أحرف على الأقل)" minlength="8" required autocomplete="new-password">' +
+      '<button class="btn btn-outline" type="submit">تغيير</button><p class="hint" id="pwMsg"></p></form>' +
       '<h4 class="devices-title">' + tr('devices') + '</h4>' +
       '<div id="acctDevices" class="devices"></div>';
     mountEl.querySelector('#acctLogout').addEventListener('click', logout);
+    mountEl.querySelector('#pwForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = e.target, msg = mountEl.querySelector('#pwMsg');
+      msg.textContent = '...';
+      api('/auth/change-password', 'POST', { current: f.current.value, next: f.next.value }).then(function (r) {
+        if (r.ok) { f.reset(); msg.textContent = 'تم تغيير كلمة المرور.'; return; }
+        msg.textContent = r.body && r.body.error === 'invalid_credentials' ? 'كلمة المرور الحالية غير صحيحة.' : 'تعذّر التغيير، تأكد من كلمة المرور الجديدة.';
+      });
+    });
     loadDevices();
   }
 
