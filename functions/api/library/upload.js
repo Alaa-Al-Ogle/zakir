@@ -1,5 +1,5 @@
 import { json, currentUser, isOwner } from '../../_lib/auth.js';
-import { readMeta, newId, CHUNK_BYTES, MAX_FILE_BYTES, MAX_TOTAL_BYTES } from '../../_lib/library.js';
+import { placeFor, removeRole, newId, CHUNK_BYTES, MAX_FILE_BYTES, MAX_TOTAL_BYTES } from '../../_lib/library.js';
 
 // Owner only: upload a PDF. The body is the file; its details are in the query string.
 export async function onRequestPost({ request, env }) {
@@ -12,8 +12,8 @@ export async function onRequestPost({ request, env }) {
   if (Number(request.headers.get('content-length') || 0) > MAX_FILE_BYTES) return json({ error: 'too_large' }, 413);
 
   const params = new URL(request.url).searchParams;
-  const meta = readMeta((k) => params.get(k));
-  if (!meta) return json({ error: 'bad_request' }, 400);
+  const place = await placeFor(env.DB, (k) => params.get(k));
+  if (!place) return json({ error: 'bad_request' }, 400);
 
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (bytes.length > MAX_FILE_BYTES) return json({ error: 'too_large' }, 413);
@@ -21,11 +21,13 @@ export async function onRequestPost({ request, env }) {
   const used = await env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS total FROM library_files').first();
   if (used.total + bytes.length > MAX_TOTAL_BYTES) return json({ error: 'storage_full' }, 507);
 
+  const { meta, parentId, role } = place;
   const id = newId();
   const statements = [
+    ...(parentId ? removeRole(env.DB, parentId, role) : []),
     env.DB.prepare(
-      'INSERT INTO library_files (id, college, year, term, subject, type, title, url, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)'
-    ).bind(id, meta.college, meta.year, meta.term, meta.subject, meta.type, meta.title, bytes.length, Date.now()),
+      'INSERT INTO library_files (id, college, year, term, subject, type, title, url, size, created_at, parent_id, role) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)'
+    ).bind(id, meta.college, meta.year, meta.term, meta.subject, meta.type, meta.title, bytes.length, Date.now(), parentId, role),
   ];
   for (let seq = 0; seq * CHUNK_BYTES < bytes.length; seq++) {
     statements.push(

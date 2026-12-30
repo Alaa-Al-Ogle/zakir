@@ -19,8 +19,9 @@ export async function onRequestDelete({ request, env, params }) {
   if (!user) return json({ error: 'unauthorized' }, 401);
   if (!isOwner(env, user)) return json({ error: 'forbidden' }, 403);
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM library_chunks WHERE file_id = ?').bind(params.id),
-    env.DB.prepare('DELETE FROM library_files WHERE id = ?').bind(params.id),
+    // a lecture takes its summary and questions with it
+    env.DB.prepare('DELETE FROM library_chunks WHERE file_id IN (SELECT id FROM library_files WHERE id = ? OR parent_id = ?)').bind(params.id, params.id),
+    env.DB.prepare('DELETE FROM library_files WHERE id = ? OR parent_id = ?').bind(params.id, params.id),
   ]);
   return json({ ok: true });
 }
