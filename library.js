@@ -169,6 +169,12 @@
       '<button class="btn btn-primary" type="submit">إضافة</button><p class="file-meta" id="libMsg"></p></form></details>';
   }
 
+  // back one step, or straight to the main menu: shown on every library page
+  function navHtml(back) {
+    return '<div class="row-actions lib-nav"><a class="btn btn-outline lib-back" href="' + esc(back) + '">→ رجوع</a>' +
+      '<a class="btn btn-outline" href="#/">🏠 القائمة الرئيسية</a></div>';
+  }
+
   function listHtml() {
     var p = params();
     var c = p.c || '', m = SECTIONS[p.m] ? p.m : '';
@@ -191,7 +197,7 @@
         at[step[0]] = step[1];
         steps.push({ label: step[2] || '', at: at });
       });
-    var backBtn = '<a class="btn btn-outline lib-back" href="' + esc(steps.length > 1 ? link(steps[steps.length - 2].at) : '#/') + '">→ رجوع</a>';
+    var nav = navHtml(steps.length > 1 ? link(steps[steps.length - 2].at) : '#/');
     var go = function (extra) { return link(Object.assign({}, at, extra)); };
     var subjectRow = data.subjects.filter(function (x) { return x.college === c && x.year === y && x.term === t && x.name === sub; })[0];
     var owner = '';
@@ -253,7 +259,7 @@
       if (!body) body = '<p class="file-meta">لا توجد محاضرات بعد.</p>';
       if (data.canManage) owner = formHtml({ college: c, year: y, term: t, subject: sub, type: last.type === 'exams' ? 'theory' : last.type });
     }
-    return '<h1 class="page-title">المحاضرات</h1>' + backBtn +
+    return '<h1 class="page-title">المحاضرات</h1>' + nav +
       owner + body;
   }
 
@@ -387,7 +393,7 @@
   // Draws the pages inside the app, which also works in the Android app (it cannot open blob links)
   function view(file) {
     var back = link(folderOf(file));
-    appEl().innerHTML = '<a class="btn btn-outline btn-sm" href="' + esc(back) + '">→ رجوع</a><h3>' + esc((file.role ? ROLES[file.role] + ' — ' : '') + file.title) + '</h3>' +
+    appEl().innerHTML = navHtml(back) + '<h3>' + esc((file.role ? ROLES[file.role] + ' — ' : '') + file.title) + '</h3>' +
       '<p class="file-meta" id="libStatus">جارِ التحميل...</p><div id="libPages" class="lib-pages"></div>';
     var status = document.getElementById('libStatus');
     var pages = document.getElementById('libPages');
