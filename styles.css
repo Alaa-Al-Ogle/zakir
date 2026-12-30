@@ -1035,3 +1035,8 @@ html[dir="rtl"] .side-nav {
     background: var(--card); border: 1px solid var(--border); border-radius: 14px; font-weight: 600; color: inherit; text-decoration: none; }
 .lib-option[hidden], .lib-group[hidden] { display: none; }
 .lib-option small { color: var(--text-muted); font-weight: 400; }
+
+.lib-file { flex-direction: column; align-items: stretch; }
+.lib-owner { border-top: 1px solid var(--border); padding-top: 8px; }
+.lib-attach[hidden] { display: none; }
+.form-grid label[hidden] { display: none; }

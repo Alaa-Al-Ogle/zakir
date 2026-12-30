@@ -22,3 +22,29 @@ export function readMeta(get) {
   if (!subject || subject.length > 80 || !title || title.length > 150) return null;
   return { college, year, term, type, subject, title };
 }
+
+export const ROLES = ['summary', 'questions']; // files attached to a lecture
+
+// Details of the new file. An attachment (?parent=&role=) copies them from its lecture.
+export async function placeFor(db, get) {
+  const parentId = String(get('parent') ?? '');
+  if (!parentId) {
+    const meta = readMeta(get);
+    return meta ? { meta, parentId: null, role: null } : null;
+  }
+  const role = String(get('role') ?? '');
+  if (!ROLES.includes(role)) return null;
+  const lecture = await db.prepare(
+    'SELECT college, year, term, subject, type, title FROM library_files WHERE id = ? AND parent_id IS NULL'
+  ).bind(parentId).first();
+  if (!lecture || lecture.type === 'exams') return null;
+  return { meta: lecture, parentId, role };
+}
+
+// A lecture has one file per role: a new one replaces the old one
+export function removeRole(db, parentId, role) {
+  return [
+    db.prepare('DELETE FROM library_chunks WHERE file_id IN (SELECT id FROM library_files WHERE parent_id = ? AND role = ?)').bind(parentId, role),
+    db.prepare('DELETE FROM library_files WHERE parent_id = ? AND role = ?').bind(parentId, role),
+  ];
+}

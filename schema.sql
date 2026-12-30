@@ -97,7 +97,9 @@ CREATE TABLE IF NOT EXISTS library_files (
   url TEXT,
   size INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
-  college TEXT NOT NULL DEFAULT 'كلية الهندسة المعلوماتية'
+  college TEXT NOT NULL DEFAULT 'كلية الهندسة المعلوماتية',
+  parent_id TEXT, -- set for a lecture's summary or questions
+  role TEXT
 );
 CREATE TABLE IF NOT EXISTS library_chunks (
   file_id TEXT NOT NULL,

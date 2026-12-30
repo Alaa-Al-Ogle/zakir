@@ -9,6 +9,7 @@
     'الكليات الطبية': ['كلية التمريض']
   };
   var SECTIONS = { lec: '📝 المحاضرات', exam: '📅 أسئلة الدورات' };
+  var ROLES = { summary: '📝 الملخص', questions: '❓ الأسئلة' };
   var LECTURE_TYPES = ['theory', 'practical', 'ta'];
   var YEARS = ['السنة الأولى', 'السنة الثانية', 'السنة الثالثة', 'السنة الرابعة', 'السنة الخامسة'];
   var TERMS = ['الفصل الأول', 'الفصل الثاني'];
@@ -64,15 +65,38 @@
     if (others.length) groups.push({ name: 'أخرى', list: others });
     return groups;
   }
+  // lectures and exam papers, without the files attached to lectures
+  function mainFiles() { return data.files.filter(function (f) { return !f.parentId; }); }
+  function attached(id, role) { return data.files.filter(function (f) { return f.parentId === id && f.role === role; })[0]; }
+  function openBtn(f, label) {
+    var href = f.url ? f.url : link(Object.assign(folderOf(f), { f: f.id }));
+    return '<a class="btn btn-outline btn-sm"' + (f.url ? ' target="_blank" rel="noopener"' : '') + ' href="' + esc(href) + '">' + label + '</a>';
+  }
+  function attachFormHtml(id, role) {
+    return '<form class="form-grid lib-attach" data-parent="' + esc(id) + '" data-role="' + role + '" hidden>' +
+      '<strong>' + ROLES[role] + '</strong>' +
+      '<label>ملف PDF (حتى 8 ميغا)<input class="settings-input" name="file" type="file" accept="application/pdf"></label>' +
+      '<label>أو رابط<input class="settings-input" name="url" dir="ltr" maxlength="500" placeholder="https://"></label>' +
+      '<button class="btn btn-primary" type="submit">رفع</button><p class="file-meta" data-msg></p></form>';
+  }
   function fileRow(f, manage, withPath) {
-    var open = f.url
-      ? '<a class="btn btn-outline btn-sm" target="_blank" rel="noopener" href="' + esc(f.url) + '">فتح الرابط</a>'
-      : '<a class="btn btn-outline btn-sm" href="' + esc(link(Object.assign(folderOf(f), { f: f.id }))) + '">فتح</a>';
+    var lecture = f.type !== 'exams' && !withPath;
+    var buttons = openBtn(f, lecture ? '📄 المحاضرة' : 'فتح');
+    var admin = '', forms = '';
+    if (lecture) Object.keys(ROLES).forEach(function (role) {
+      var extra = attached(f.id, role);
+      if (extra) buttons += openBtn(extra, ROLES[role]);
+      if (!manage) return;
+      admin += '<button class="btn btn-outline btn-sm" type="button" data-lib-add="' + role + '">' +
+        (extra ? 'تغيير ' : '➕ ') + ROLES[role].slice(3) + '</button>' +
+        (extra ? '<button class="btn btn-outline btn-sm" type="button" data-lib-del="' + esc(extra.id) + '">حذف ' + ROLES[role].slice(3) + '</button>' : '');
+      forms += attachFormHtml(f.id, role);
+    });
+    if (manage) admin += '<button class="btn btn-outline btn-sm" type="button" data-lib-del="' + esc(f.id) + '">حذف</button>';
     return '<div class="card lib-file"><div><strong>' + esc(f.title) + '</strong>' +
       '<span class="file-meta">' + esc(withPath ? pathText(f) : (f.url ? 'رابط خارجي' : sizeText(f.size))) + '</span></div>' +
-      '<div class="row-actions">' + open +
-      (manage ? '<button class="btn btn-outline btn-sm" type="button" data-lib-del="' + esc(f.id) + '">حذف</button>' : '') +
-      '</div></div>';
+      '<div class="row-actions">' + buttons + '</div>' +
+      (admin ? '<div class="row-actions lib-owner">' + admin + '</div>' : '') + forms + '</div>';
   }
 
   function formHtml() {
@@ -103,7 +127,7 @@
     var p = params();
     var c = p.c || '', m = SECTIONS[p.m] ? p.m : '';
     var y = Number(p.y) || 0, t = Number(p.t) || 0, s = p.s || '', k = LECTURE_TYPES.indexOf(p.k) !== -1 ? p.k : '';
-    var inside = data.files.filter(function (f) {
+    var inside = mainFiles().filter(function (f) {
       return (!c || f.college === c) && (!m || (f.type === 'exams') === (m === 'exam')) &&
         (!y || f.year === y) && (!t || f.term === t) && (!s || f.subject === s) && (!k || f.type === k);
     });
@@ -175,14 +199,11 @@
     });
   }
 
-  function submit(form) {
-    var msg = document.getElementById('libMsg');
+  // sends a PDF, or a link when there is no file
+  function save(meta, form, msg, done) {
     var button = form.querySelector('button[type="submit"]');
-    var v = function (n) { return form.elements[n].value.trim(); };
-    var meta = { college: v('college') === '__new' ? v('newCollege') : v('college'), year: v('year'), term: v('term'), type: v('type'), subject: v('subject'), title: v('title') };
     var file = form.elements.file.files[0];
-    var url = v('url');
-    if (!meta.college) { msg.textContent = 'اكتب اسم الكلية.'; return; }
+    var url = form.elements.url.value.trim();
     if (!file && !url) { msg.textContent = 'اختر ملف PDF أو الصق رابطاً.'; return; }
     if (file && file.size > MAX) { msg.textContent = ERRORS.too_large; return; }
     button.disabled = true;
@@ -192,13 +213,23 @@
       : send('/api/library', { method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify(Object.assign({ url: url }, meta)) });
     request.then(function () {
-      // keep the choices so the next file in the same subject is quick to add
-      last = { college: meta.college, year: meta.year, term: meta.term, type: meta.type, subject: meta.subject, open: true };
+      done();
       data = null;
       render();
     }).catch(function (e) {
       button.disabled = false;
       msg.textContent = ERRORS[e.message] || 'تعذر الحفظ. حاول مرة أخرى.';
+    });
+  }
+
+  function submit(form) {
+    var msg = document.getElementById('libMsg');
+    var v = function (n) { return form.elements[n].value.trim(); };
+    var meta = { college: v('college') === '__new' ? v('newCollege') : v('college'), year: v('year'), term: v('term'), type: v('type'), subject: v('subject'), title: v('title') };
+    if (!meta.college) { msg.textContent = 'اكتب اسم الكلية.'; return; }
+    save(meta, form, msg, function () {
+      // keep the choices so the next file in the same subject is quick to add
+      last = { college: meta.college, year: meta.year, term: meta.term, type: meta.type, subject: meta.subject, open: true };
     });
   }
 
@@ -224,6 +255,18 @@
       document.getElementById('libNewCollege').hidden = form.elements.college.value !== '__new';
     });
     if (form) form.addEventListener('submit', function (e) { e.preventDefault(); submit(form); });
+    appEl().querySelectorAll('[data-lib-add]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var target = b.closest('.lib-file').querySelector('.lib-attach[data-role="' + b.getAttribute('data-lib-add') + '"]');
+        target.hidden = !target.hidden;
+      });
+    });
+    appEl().querySelectorAll('.lib-attach').forEach(function (f) {
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        save({ parent: f.getAttribute('data-parent'), role: f.getAttribute('data-role') }, f, f.querySelector('[data-msg]'), function () {});
+      });
+    });
     appEl().querySelectorAll('[data-lib-del]').forEach(function (b) {
       b.addEventListener('click', function () {
         if (!confirm('حذف هذا الملف؟')) return;
@@ -251,7 +294,7 @@
   // Draws the pages inside the app, which also works in the Android app (it cannot open blob links)
   function view(file) {
     var back = link(folderOf(file));
-    appEl().innerHTML = '<a class="btn btn-outline btn-sm" href="' + esc(back) + '">→ رجوع</a><h3>' + esc(file.title) + '</h3>' +
+    appEl().innerHTML = '<a class="btn btn-outline btn-sm" href="' + esc(back) + '">→ رجوع</a><h3>' + esc((file.role ? ROLES[file.role] + ' — ' : '') + file.title) + '</h3>' +
       '<p class="file-meta" id="libStatus">جارِ التحميل...</p><div id="libPages" class="lib-pages"></div>';
     var status = document.getElementById('libStatus');
     var pages = document.getElementById('libPages');
