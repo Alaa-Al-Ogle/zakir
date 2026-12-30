@@ -13,6 +13,7 @@ export async function onRequestGet({ request, env }) {
     users: await q('SELECT id, email, name, created_at FROM users'),
     products: await q('SELECT * FROM products'),
     lessons: await q('SELECT * FROM lessons'),
+    library_subjects: await q('SELECT * FROM library_subjects'),
     library_files: await q('SELECT * FROM library_files'),
     orders: await q('SELECT * FROM orders'),
     site_settings: await q('SELECT * FROM site_settings'),
