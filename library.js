@@ -49,8 +49,7 @@
 
   function choices(items) {
     return '<div class="lib-grid">' + items.map(function (i) {
-      return '<a class="lib-btn" href="' + esc(i.href) + '">' + esc(i.label) +
-        (i.count ? '<small>' + i.count + ' ملف</small>' : '') + '</a>';
+      return '<a class="lib-btn" href="' + esc(i.href) + '">' + esc(i.label) + '</a>';
     }).join('') + '</div>';
   }
   // the page a file lives on: its lecture's page, or the exam folder
@@ -180,7 +179,6 @@
       return (!c || f.college === c) && (!m || (f.type === 'exams') === (m === 'exam')) &&
         (!y || f.year === y) && (!t || f.term === t) && (!sub || f.subject === sub);
     });
-    var count = function (test) { return inside.filter(test).length; };
     var VIEWS = { lec: '📚 محاضرات المادة', course: '🎓 كورس المادة' };
     // the chosen steps so far, used for the breadcrumbs and the back button
     var steps = [{ label: 'الكليات', at: {} }];
@@ -193,7 +191,6 @@
         at[step[0]] = step[1];
         steps.push({ label: step[2] || '', at: at });
       });
-    var crumbs = steps.map(function (step) { return '<a href="' + esc(link(step.at)) + '">' + esc(step.label) + '</a>'; });
     var backBtn = '<a class="btn btn-outline lib-back" href="' + esc(steps.length > 1 ? link(steps[steps.length - 2].at) : '#/') + '">→ رجوع</a>';
     var go = function (extra) { return link(Object.assign({}, at, extra)); };
     var subjectRow = data.subjects.filter(function (x) { return x.college === c && x.year === y && x.term === t && x.name === sub; })[0];
@@ -204,24 +201,22 @@
       body = '<input class="settings-input lib-search" id="libSearch" type="search" placeholder="🔍 ابحث عن كليتك">' +
         collegeGroups().map(function (g) {
           return '<div class="lib-group"><h3>' + esc(g.name) + '</h3>' + g.list.map(function (name) {
-            var n = count(function (f) { return f.college === name; });
-            return '<a class="lib-option" data-name="' + esc(name) + '" href="' + esc(link({ c: name })) + '"><span>' + esc(name) + '</span>' +
-              (n ? '<small>' + n + ' ملف</small>' : '') + '</a>';
+            return '<a class="lib-option" data-name="' + esc(name) + '" href="' + esc(link({ c: name })) + '"><span>' + esc(name) + '</span></a>';
           }).join('') + '</div>';
         }).join('') + '<p class="file-meta" id="libNone" hidden>لا توجد كلية بهذا الاسم.</p>';
     } else if (!m) {
       body = choices(Object.keys(SECTIONS).map(function (key) {
-        return { label: SECTIONS[key], href: go({ m: key }), count: count(function (f) { return (f.type === 'exams') === (key === 'exam'); }) };
+        return { label: SECTIONS[key], href: go({ m: key }) };
       }));
-      var newest = inside.slice().sort(function (a, b) { return b.createdAt - a.createdAt; }).slice(0, 5);
-      if (newest.length) body += '<h3>📢 جديد</h3>' + newest.map(function (f) { return fileRow(f, false, true); }).join('');
+      var newest = inside.slice().sort(function (a, b) { return b.createdAt - a.createdAt; })[0];
+      if (newest) body += '<details class="card lib-news"><summary>📢 جديد</summary>' + fileRow(newest, false, true) + '</details>';
     } else if (!y) {
       body = choices(YEARS.map(function (label, i) {
-        return { label: label, href: go({ y: i + 1 }), count: count(function (f) { return f.year === i + 1; }) };
+        return { label: label, href: go({ y: i + 1 }) };
       }));
     } else if (!t) {
       body = choices(TERMS.map(function (label, i) {
-        return { label: label, href: go({ t: i + 1 }), count: count(function (f) { return f.term === i + 1; }) };
+        return { label: label, href: go({ t: i + 1 }) };
       }));
     } else if (!sub) {
       // subjects the owner added, plus any that already have files
@@ -230,7 +225,7 @@
         .concat(inside.map(function (f) { return f.subject; }))
         .filter(function (v, i, all) { return all.indexOf(v) === i; });
       body = names.length ? choices(names.map(function (name) {
-        return { label: name, href: go({ s: name }), count: count(function (f) { return f.subject === name; }) };
+        return { label: name, href: go({ s: name }) };
       })) : '<p class="file-meta">لا توجد مواد في هذا الفصل بعد.</p>';
       if (data.canManage) owner = subjectFormHtml(c, y, t);
     } else if (m === 'exam') {
@@ -239,7 +234,7 @@
       if (data.canManage) owner = formHtml({ college: c, year: y, term: t, subject: sub, type: 'exams' });
     } else if (!view) {
       body = choices(Object.keys(VIEWS).map(function (key) {
-        return { label: VIEWS[key], href: go({ v: key }), count: key === 'lec' ? inside.length : 0 };
+        return { label: VIEWS[key], href: go({ v: key }) };
       }));
       if (data.canManage && !inside.length && subjectRow) {
         body += '<button class="btn btn-outline btn-sm" type="button" data-subject-del="' + esc(subjectRow.id) + '">حذف المادة</button>';
@@ -259,7 +254,7 @@
       if (data.canManage) owner = formHtml({ college: c, year: y, term: t, subject: sub, type: last.type === 'exams' ? 'theory' : last.type });
     }
     return '<h1 class="page-title">المحاضرات</h1>' + backBtn +
-      '<nav class="lib-crumbs">' + crumbs.join(' ‹ ') + '</nav>' + owner + body;
+      owner + body;
   }
 
   function send(url, options) {
