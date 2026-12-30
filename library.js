@@ -169,10 +169,10 @@
       '<button class="btn btn-primary" type="submit">إضافة</button><p class="file-meta" id="libMsg"></p></form></details>';
   }
 
-  // back one step, or straight to the main menu: shown on every library page
-  function navHtml(back) {
+  // back one step, or to the college's menu (lectures / past exams): shown on every library page
+  function navHtml(back, college) {
     return '<div class="row-actions lib-nav"><a class="btn btn-outline lib-back" href="' + esc(back) + '">→ رجوع</a>' +
-      '<a class="btn btn-outline" href="#/">🏠 القائمة الرئيسية</a></div>';
+      '<a class="btn btn-outline lib-main" href="' + esc(college ? link({ c: college }) : '#/library') + '">🏠 القائمة الرئيسية</a></div>';
   }
 
   function listHtml() {
@@ -197,7 +197,7 @@
         at[step[0]] = step[1];
         steps.push({ label: step[2] || '', at: at });
       });
-    var nav = navHtml(steps.length > 1 ? link(steps[steps.length - 2].at) : '#/');
+    var nav = navHtml(steps.length > 1 ? link(steps[steps.length - 2].at) : '#/', c);
     var go = function (extra) { return link(Object.assign({}, at, extra)); };
     var subjectRow = data.subjects.filter(function (x) { return x.college === c && x.year === y && x.term === t && x.name === sub; })[0];
     var owner = '';
@@ -393,7 +393,7 @@
   // Draws the pages inside the app, which also works in the Android app (it cannot open blob links)
   function view(file) {
     var back = link(folderOf(file));
-    appEl().innerHTML = navHtml(back) + '<h3>' + esc((file.role ? ROLES[file.role] + ' — ' : '') + file.title) + '</h3>' +
+    appEl().innerHTML = navHtml(back, file.college) + '<h3>' + esc((file.role ? ROLES[file.role] + ' — ' : '') + file.title) + '</h3>' +
       '<p class="file-meta" id="libStatus">جارِ التحميل...</p><div id="libPages" class="lib-pages"></div>';
     var status = document.getElementById('libStatus');
     var pages = document.getElementById('libPages');
