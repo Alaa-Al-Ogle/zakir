@@ -101,7 +101,8 @@
         'search': function () { if (window.Features) Features.renderSearch(); },
         'cards': function () { if (window.Features) Features.renderCards(); },
         'shared': function () { if (window.Features) Features.renderShared(); },
-        'products': function () { if (window.Products) Products.render(); }
+        'products': function () { if (window.Products) Products.render(); },
+        'library': function () { if (window.Library) Library.render(); }
     };
 
     function route() {
