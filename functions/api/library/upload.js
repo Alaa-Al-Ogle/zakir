@@ -24,8 +24,8 @@ export async function onRequestPost({ request, env }) {
   const id = newId();
   const statements = [
     env.DB.prepare(
-      'INSERT INTO library_files (id, year, term, subject, type, title, url, size, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)'
-    ).bind(id, meta.year, meta.term, meta.subject, meta.type, meta.title, bytes.length, Date.now()),
+      'INSERT INTO library_files (id, college, year, term, subject, type, title, url, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)'
+    ).bind(id, meta.college, meta.year, meta.term, meta.subject, meta.type, meta.title, bytes.length, Date.now()),
   ];
   for (let seq = 0; seq * CHUNK_BYTES < bytes.length; seq++) {
     statements.push(

@@ -9,6 +9,7 @@ export function newId() {
 }
 
 export function readMeta(get) {
+  const college = String(get('college') ?? '').trim().replace(/\s+/g, ' ');
   const year = Number(get('year'));
   const term = Number(get('term'));
   const type = String(get('type') ?? '');
@@ -17,6 +18,7 @@ export function readMeta(get) {
   if (!Number.isInteger(year) || year < 1 || year > 5) return null;
   if (term !== 1 && term !== 2) return null;
   if (!TYPES.includes(type)) return null;
+  if (!college || college.length > 80) return null;
   if (!subject || subject.length > 80 || !title || title.length > 150) return null;
-  return { year, term, type, subject, title };
+  return { college, year, term, type, subject, title };
 }

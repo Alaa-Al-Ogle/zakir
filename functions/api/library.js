@@ -5,7 +5,7 @@ import { readMeta, newId } from '../_lib/library.js';
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return json({ error: 'server' }, 500);
   const rows = await env.DB.prepare(
-    'SELECT id, year, term, subject, type, title, url, size, created_at AS createdAt FROM library_files ORDER BY year, term, subject, type, created_at'
+    'SELECT id, college, year, term, subject, type, title, url, size, created_at AS createdAt FROM library_files ORDER BY college, year, term, subject, type, created_at'
   ).all();
   const user = await currentUser(env, request);
   return json({ files: rows.results || [], canManage: isOwner(env, user) });
@@ -26,7 +26,7 @@ export async function onRequestPost({ request, env }) {
 
   const id = newId();
   await env.DB.prepare(
-    'INSERT INTO library_files (id, year, term, subject, type, title, url, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)'
-  ).bind(id, meta.year, meta.term, meta.subject, meta.type, meta.title, url, Date.now()).run();
+    'INSERT INTO library_files (id, college, year, term, subject, type, title, url, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)'
+  ).bind(id, meta.college, meta.year, meta.term, meta.subject, meta.type, meta.title, url, Date.now()).run();
   return json({ id }, 201);
 }
