@@ -1016,8 +1016,6 @@ html[dir="rtl"] .side-nav {
 @media (max-width: 600px) { .filter-bar { grid-template-columns: 1fr; } }
 
 /* Lecture library */
-.lib-crumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; color: var(--text-muted); }
-.lib-crumbs a { color: var(--green-900); }
 .lib-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
 .lib-btn { display: grid; gap: 4px; place-content: center; text-align: center; min-height: 70px; padding: 10px;
     background: var(--card); border: 1px solid var(--border); border-radius: 14px; font-weight: 600; color: inherit; text-decoration: none; }
@@ -1044,3 +1042,5 @@ html[dir="rtl"] .side-nav {
 .lib-part { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
 .lib-part > div { display: grid; gap: 4px; }
 .lib-video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 10px; margin-top: 8px; }
+.lib-news summary { cursor: pointer; font-weight: 700; }
+.lib-news .lib-file { margin: 10px 0 0; }
