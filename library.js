@@ -1,4 +1,5 @@
-// Lecture library: college → lectures or past exams → year → term → subject → type → file.
+// Lecture library: college → lectures or past exams → year → term → subject.
+// Lectures side: subject → its lectures or its full course → lecture → file, summary, questions, video.
 // Everyone can read. The server lets only the owner add or delete.
 (function () {
   var CHUNK = 512 * 1024;
@@ -9,12 +10,13 @@
     'الكليات الطبية': ['كلية التمريض']
   };
   var SECTIONS = { lec: '📝 المحاضرات', exam: '📅 أسئلة الدورات' };
-  var ROLES = { summary: '📝 الملخص', questions: '❓ الأسئلة' };
+  var ROLES = { summary: '📝 الملخص', questions: '❓ الأسئلة', video: '🎬 فيديو الشرح' };
   var LECTURE_TYPES = ['theory', 'practical', 'ta'];
   var YEARS = ['السنة الأولى', 'السنة الثانية', 'السنة الثالثة', 'السنة الرابعة', 'السنة الخامسة'];
   var TERMS = ['الفصل الأول', 'الفصل الثاني'];
   var TYPES = { theory: 'نظري', practical: 'عملي', ta: 'ملفات المعيد', exams: 'أسئلة الدورات' };
   var ERRORS = {
+    not_empty: 'المادة فيها ملفات. احذف ملفاتها أولاً.',
     too_large: 'الملف أكبر من 8 ميغا. ضيفه كرابط.', not_pdf: 'الملف ليس PDF.', storage_full: 'مساحة المكتبة امتلأت. ضيف الملف كرابط.',
     unauthorized: 'سجّل الدخول من حساب المالك.', forbidden: 'هذا الإجراء للمالك فقط.'
   };
@@ -38,7 +40,7 @@
     return out;
   }
   function link(p) {
-    var q = ['c', 'm', 'y', 't', 's', 'k', 'f'].filter(function (k) { return p[k] !== undefined; })
+    var q = ['c', 'm', 'y', 't', 's', 'v', 'l', 'f'].filter(function (k) { return p[k] !== undefined; })
       .map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
     return '#/library' + (q ? '?' + q : '');
   }
@@ -51,15 +53,16 @@
         (i.count ? '<small>' + i.count + ' ملف</small>' : '') + '</a>';
     }).join('') + '</div>';
   }
+  // the page a file lives on: its lecture's page, or the exam folder
   function folderOf(f) {
     var exam = f.type === 'exams';
     var p = { c: f.college, m: exam ? 'exam' : 'lec', y: f.year, t: f.term, s: f.subject };
-    if (!exam) p.k = f.type;
+    if (!exam) { p.v = 'lec'; p.l = f.parentId || f.id; }
     return p;
   }
-  function collegeGroups() {
+  function collegeGroups(extra) {
     var builtIn = [].concat.apply([], Object.keys(COLLEGES).map(function (g) { return COLLEGES[g]; }));
-    var others = data.files.map(function (f) { return f.college; })
+    var others = data.files.concat(data.subjects).map(function (f) { return f.college; }).concat(extra ? [extra] : [])
       .filter(function (c, i, all) { return builtIn.indexOf(c) === -1 && all.indexOf(c) === i; });
     var groups = Object.keys(COLLEGES).map(function (g) { return { name: g, list: COLLEGES[g] }; });
     if (others.length) groups.push({ name: 'أخرى', list: others });
@@ -73,50 +76,94 @@
     return '<a class="btn btn-outline btn-sm"' + (f.url ? ' target="_blank" rel="noopener"' : '') + ' href="' + esc(href) + '">' + label + '</a>';
   }
   function attachFormHtml(id, role) {
+    var video = role === 'video';
     return '<form class="form-grid lib-attach" data-parent="' + esc(id) + '" data-role="' + role + '" hidden>' +
       '<strong>' + ROLES[role] + '</strong>' +
-      '<label>ملف PDF (حتى 8 ميغا)<input class="settings-input" name="file" type="file" accept="application/pdf"></label>' +
-      '<label>أو رابط<input class="settings-input" name="url" dir="ltr" maxlength="500" placeholder="https://"></label>' +
-      '<button class="btn btn-primary" type="submit">رفع</button><p class="file-meta" data-msg></p></form>';
+      (video ? '' : '<label>ملف PDF (حتى 8 ميغا)<input class="settings-input" name="file" type="file" accept="application/pdf"></label>') +
+      '<label>' + (video ? 'رابط الفيديو (يوتيوب)' : 'أو رابط') + '<input class="settings-input" name="url" dir="ltr" maxlength="500" placeholder="https://"></label>' +
+      '<button class="btn btn-primary" type="submit">' + (video ? 'حفظ' : 'رفع') + '</button><p class="file-meta" data-msg></p></form>';
+  }
+  function delBtn(id, label) {
+    return '<button class="btn btn-outline btn-sm" type="button" data-lib-del="' + esc(id) + '">' + label + '</button>';
   }
   function fileRow(f, manage, withPath) {
-    var lecture = f.type !== 'exams' && !withPath;
-    var buttons = openBtn(f, lecture ? '📄 المحاضرة' : 'فتح');
-    var admin = '', forms = '';
-    if (lecture) Object.keys(ROLES).forEach(function (role) {
-      var extra = attached(f.id, role);
-      if (extra) buttons += openBtn(extra, ROLES[role]);
-      if (!manage) return;
-      admin += '<button class="btn btn-outline btn-sm" type="button" data-lib-add="' + role + '">' +
-        (extra ? 'تغيير ' : '➕ ') + ROLES[role].slice(3) + '</button>' +
-        (extra ? '<button class="btn btn-outline btn-sm" type="button" data-lib-del="' + esc(extra.id) + '">حذف ' + ROLES[role].slice(3) + '</button>' : '');
-      forms += attachFormHtml(f.id, role);
-    });
-    if (manage) admin += '<button class="btn btn-outline btn-sm" type="button" data-lib-del="' + esc(f.id) + '">حذف</button>';
     return '<div class="card lib-file"><div><strong>' + esc(f.title) + '</strong>' +
       '<span class="file-meta">' + esc(withPath ? pathText(f) : (f.url ? 'رابط خارجي' : sizeText(f.size))) + '</span></div>' +
-      '<div class="row-actions">' + buttons + '</div>' +
-      (admin ? '<div class="row-actions lib-owner">' + admin + '</div>' : '') + forms + '</div>';
+      '<div class="row-actions">' + (withPath && f.type !== 'exams'
+        ? '<a class="btn btn-outline btn-sm" href="' + esc(link(folderOf(f))) + '">فتح</a>' : openBtn(f, 'فتح')) +
+      (manage ? delBtn(f.id, 'حذف') : '') + '</div></div>';
+  }
+  function youtubeId(url) {
+    var m = String(url).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : null;
+  }
+  // one lecture: its file, summary, questions and explanation video
+  function lectureHtml(f) {
+    var video = attached(f.id, 'video');
+    var yt = video && youtubeId(video.url);
+    var row = function (label, button) {
+      return '<div class="card lib-part"><strong>' + label + '</strong>' + (button || '<span class="file-meta">لم يُضف بعد</span>') + '</div>';
+    };
+    var html = '<h3>' + esc(f.title) + '</h3>' + row('📄 ملف المحاضرة', openBtn(f, 'فتح'));
+    ['summary', 'questions'].forEach(function (role) {
+      var extra = attached(f.id, role);
+      html += row(ROLES[role], extra ? openBtn(extra, 'فتح') : '');
+    });
+    html += yt
+      ? '<div class="card"><strong>' + ROLES.video + '</strong><iframe class="lib-video" src="https://www.youtube-nocookie.com/embed/' + yt +
+        '" title="' + ROLES.video + '" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>'
+      : row(ROLES.video, video ? openBtn(video, 'مشاهدة') : '');
+    if (!data.canManage) return html;
+    var admin = '', forms = '';
+    Object.keys(ROLES).forEach(function (role) {
+      var extra = attached(f.id, role);
+      var name = ROLES[role].slice(ROLES[role].indexOf(' ') + 1);
+      admin += '<button class="btn btn-outline btn-sm" type="button" data-lib-add="' + role + '">' + (extra ? 'تغيير ' : '➕ ') + name + '</button>' +
+        (extra ? delBtn(extra.id, 'حذف ' + name) : '');
+      forms += attachFormHtml(f.id, role);
+    });
+    return html + '<div class="card lib-owner"><strong>أدوات المالك</strong><div class="row-actions">' + admin + delBtn(f.id, 'حذف المحاضرة') + '</div>' + forms + '</div>';
   }
 
-  function formHtml() {
+  function subjectFormHtml(c, y, t) {
+    return '<details class="card lib-admin"><summary>➕ إضافة مادة (المالك)</summary>' +
+      '<form class="form-grid" data-subject-form data-college="' + esc(c) + '" data-year="' + y + '" data-term="' + t + '">' +
+      '<label>اسم المادة<input class="settings-input" name="name" maxlength="80" required placeholder="مثال: البرمجة 1"></label>' +
+      '<button class="btn btn-primary" type="submit">إضافة المادة</button><p class="file-meta" data-msg></p></form></details>';
+  }
+  function courseHtml(c, y, t, name, subject) {
+    var body = subject && subject.courseId
+      ? '<div class="card lib-part"><div><strong>' + esc(subject.courseTitle) + '</strong><span class="file-meta">' +
+        Number(subject.coursePrice).toLocaleString('en-US') + ' ل.س</span></div><a class="btn btn-primary" href="#/products">فتح الكورس أو شراؤه</a></div>'
+      : '<p class="file-meta">كورس هذه المادة لم يُضف بعد.</p>';
+    if (!data.canManage) return body;
+    var options = '<option value="">بدون كورس</option>' + data.courses.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (subject && subject.courseId === p.id ? ' selected' : '') + '>' + esc(p.title) + '</option>';
+    }).join('');
+    return body + '<form class="card form-grid" data-subject-form data-college="' + esc(c) + '" data-year="' + y + '" data-term="' + t +
+      '" data-name="' + esc(name) + '"><label>كورس المادة (من المنتجات، نوعه "كورس")<select class="settings-input" name="courseId">' + options +
+      '</select></label><button class="btn btn-primary" type="submit">حفظ</button><p class="file-meta" data-msg></p></form>';
+  }
+
+  function formHtml(at) {
+    var pre = Object.assign({ open: last.open }, at);
     var opt = function (value, label, current) {
       return '<option value="' + value + '"' + (String(value) === String(current) ? ' selected' : '') + '>' + label + '</option>';
     };
-    var subjects = data.files.map(function (f) { return f.subject; })
+    var subjects = data.subjects.map(function (x) { return x.name; }).concat(data.files.map(function (f) { return f.subject; }))
       .filter(function (s, i, all) { return all.indexOf(s) === i; });
-    return '<details class="card lib-admin"' + (last.open ? ' open' : '') + '><summary>➕ إضافة محاضرة (المالك)</summary>' +
+    return '<details class="card lib-admin"' + (pre.open ? ' open' : '') + '><summary>➕ إضافة محاضرة (المالك)</summary>' +
       '<form id="libForm" class="form-grid">' +
       '<label>الكلية<select class="settings-input" name="college">' +
-      collegeGroups().map(function (g) {
-        return '<optgroup label="' + esc(g.name) + '">' + g.list.map(function (c) { return opt(esc(c), esc(c), esc(last.college)); }).join('') + '</optgroup>';
+      collegeGroups(pre.college).map(function (g) {
+        return '<optgroup label="' + esc(g.name) + '">' + g.list.map(function (c) { return opt(esc(c), esc(c), esc(pre.college)); }).join('') + '</optgroup>';
       }).join('') + '<option value="__new">➕ كلية جديدة</option></select></label>' +
       '<label id="libNewCollege" hidden>اسم الكلية الجديدة<input class="settings-input" name="newCollege" maxlength="80"></label>' +
-      '<label>السنة<select class="settings-input" name="year">' + YEARS.map(function (y, i) { return opt(i + 1, y, last.year); }).join('') + '</select></label>' +
-      '<label>الفصل<select class="settings-input" name="term">' + TERMS.map(function (t, i) { return opt(i + 1, t, last.term); }).join('') + '</select></label>' +
-      '<label>المادة<input class="settings-input" name="subject" maxlength="80" required list="libSubjects" value="' + esc(last.subject) + '"></label>' +
+      '<label>السنة<select class="settings-input" name="year">' + YEARS.map(function (y, i) { return opt(i + 1, y, pre.year); }).join('') + '</select></label>' +
+      '<label>الفصل<select class="settings-input" name="term">' + TERMS.map(function (t, i) { return opt(i + 1, t, pre.term); }).join('') + '</select></label>' +
+      '<label>المادة<input class="settings-input" name="subject" maxlength="80" required list="libSubjects" value="' + esc(pre.subject) + '"></label>' +
       '<datalist id="libSubjects">' + subjects.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' +
-      '<label>النوع<select class="settings-input" name="type">' + Object.keys(TYPES).map(function (k) { return opt(k, TYPES[k], last.type); }).join('') + '</select></label>' +
+      '<label>النوع<select class="settings-input" name="type">' + Object.keys(TYPES).map(function (k) { return opt(k, TYPES[k], pre.type); }).join('') + '</select></label>' +
       '<label>اسم الملف<input class="settings-input" name="title" maxlength="150" required placeholder="مثال: داعم 2"></label>' +
       '<label>ملف PDF (حتى 8 ميغا)<input class="settings-input" name="file" type="file" accept="application/pdf"></label>' +
       '<label>أو رابط (Drive أو تيليجرام)<input class="settings-input" name="url" dir="ltr" maxlength="500" placeholder="https://"></label>' +
@@ -126,16 +173,20 @@
   function listHtml() {
     var p = params();
     var c = p.c || '', m = SECTIONS[p.m] ? p.m : '';
-    var y = Number(p.y) || 0, t = Number(p.t) || 0, s = p.s || '', k = LECTURE_TYPES.indexOf(p.k) !== -1 ? p.k : '';
+    var y = Number(p.y) || 0, t = Number(p.t) || 0, sub = p.s || '';
+    var view = m === 'lec' && (p.v === 'lec' || p.v === 'course') ? p.v : '';
+    var lecture = view === 'lec' && p.l ? mainFiles().filter(function (f) { return f.id === p.l; })[0] : null;
     var inside = mainFiles().filter(function (f) {
       return (!c || f.college === c) && (!m || (f.type === 'exams') === (m === 'exam')) &&
-        (!y || f.year === y) && (!t || f.term === t) && (!s || f.subject === s) && (!k || f.type === k);
+        (!y || f.year === y) && (!t || f.term === t) && (!sub || f.subject === sub);
     });
     var count = function (test) { return inside.filter(test).length; };
+    var VIEWS = { lec: '📚 محاضرات المادة', course: '🎓 كورس المادة' };
     // the chosen steps so far, used for the breadcrumbs and the back button
     var steps = [{ label: 'الكليات', at: {} }];
     var at = {};
-    [['c', c, c], ['m', m, SECTIONS[m]], ['y', y, YEARS[y - 1]], ['t', t, TERMS[t - 1]], ['s', s, s], ['k', k, TYPES[k]]]
+    [['c', c, c], ['m', m, SECTIONS[m]], ['y', y, YEARS[y - 1]], ['t', t, TERMS[t - 1]], ['s', sub, sub],
+      ['v', view, VIEWS[view]], ['l', lecture && lecture.id, lecture && lecture.title]]
       .forEach(function (step) {
         if (!step[1]) return;
         at = Object.assign({}, at);
@@ -143,10 +194,10 @@
         steps.push({ label: step[2] || '', at: at });
       });
     var crumbs = steps.map(function (step) { return '<a href="' + esc(link(step.at)) + '">' + esc(step.label) + '</a>'; });
-    var backBtn = steps.length > 1
-      ? '<a class="btn btn-outline lib-back" href="' + esc(link(steps[steps.length - 2].at)) + '">→ رجوع</a>'
-      : '<a class="btn btn-outline lib-back" href="#/">→ رجوع</a>';
+    var backBtn = '<a class="btn btn-outline lib-back" href="' + esc(steps.length > 1 ? link(steps[steps.length - 2].at) : '#/') + '">→ رجوع</a>';
     var go = function (extra) { return link(Object.assign({}, at, extra)); };
+    var subjectRow = data.subjects.filter(function (x) { return x.college === c && x.year === y && x.term === t && x.name === sub; })[0];
+    var owner = '';
 
     var body;
     if (!c) {
@@ -172,21 +223,43 @@
       body = choices(TERMS.map(function (label, i) {
         return { label: label, href: go({ t: i + 1 }), count: count(function (f) { return f.term === i + 1; }) };
       }));
-    } else if (!s) {
-      var subjects = inside.map(function (f) { return f.subject; }).filter(function (v, i, all) { return all.indexOf(v) === i; });
-      body = subjects.length ? choices(subjects.map(function (name) {
+    } else if (!sub) {
+      // subjects the owner added, plus any that already have files
+      var names = data.subjects.filter(function (x) { return x.college === c && x.year === y && x.term === t; })
+        .map(function (x) { return x.name; })
+        .concat(inside.map(function (f) { return f.subject; }))
+        .filter(function (v, i, all) { return all.indexOf(v) === i; });
+      body = names.length ? choices(names.map(function (name) {
         return { label: name, href: go({ s: name }), count: count(function (f) { return f.subject === name; }) };
-      })) : '<p class="file-meta">لا توجد ملفات في هذا الفصل بعد.</p>';
-    } else if (m === 'lec' && !k) {
-      body = choices(LECTURE_TYPES.map(function (key) {
-        return { label: TYPES[key], href: go({ k: key }), count: count(function (f) { return f.type === key; }) };
-      }));
-    } else {
+      })) : '<p class="file-meta">لا توجد مواد في هذا الفصل بعد.</p>';
+      if (data.canManage) owner = subjectFormHtml(c, y, t);
+    } else if (m === 'exam') {
       body = inside.length ? inside.map(function (f) { return fileRow(f, data.canManage, false); }).join('')
         : '<p class="file-meta">لا توجد ملفات هنا بعد.</p>';
+      if (data.canManage) owner = formHtml({ college: c, year: y, term: t, subject: sub, type: 'exams' });
+    } else if (!view) {
+      body = choices(Object.keys(VIEWS).map(function (key) {
+        return { label: VIEWS[key], href: go({ v: key }), count: key === 'lec' ? inside.length : 0 };
+      }));
+      if (data.canManage && !inside.length && subjectRow) {
+        body += '<button class="btn btn-outline btn-sm" type="button" data-subject-del="' + esc(subjectRow.id) + '">حذف المادة</button>';
+      }
+    } else if (view === 'course') {
+      body = courseHtml(c, y, t, sub, subjectRow);
+    } else if (lecture) {
+      body = lectureHtml(lecture);
+    } else {
+      body = '';
+      LECTURE_TYPES.forEach(function (type) {
+        var list = inside.filter(function (f) { return f.type === type; });
+        if (!list.length) return;
+        body += '<h3>' + TYPES[type] + '</h3>' + choices(list.map(function (f) { return { label: f.title, href: go({ l: f.id }) }; }));
+      });
+      if (!body) body = '<p class="file-meta">لا توجد محاضرات بعد.</p>';
+      if (data.canManage) owner = formHtml({ college: c, year: y, term: t, subject: sub, type: last.type === 'exams' ? 'theory' : last.type });
     }
     return '<h1 class="page-title">المحاضرات</h1>' + backBtn +
-      '<nav class="lib-crumbs">' + crumbs.join(' ‹ ') + '</nav>' + (data.canManage ? formHtml() : '') + body;
+      '<nav class="lib-crumbs">' + crumbs.join(' ‹ ') + '</nav>' + owner + body;
   }
 
   function send(url, options) {
@@ -202,9 +275,9 @@
   // sends a PDF, or a link when there is no file
   function save(meta, form, msg, done) {
     var button = form.querySelector('button[type="submit"]');
-    var file = form.elements.file.files[0];
+    var file = form.elements.file && form.elements.file.files[0];
     var url = form.elements.url.value.trim();
-    if (!file && !url) { msg.textContent = 'اختر ملف PDF أو الصق رابطاً.'; return; }
+    if (!file && !url) { msg.textContent = form.elements.file ? 'اختر ملف PDF أو الصق رابطاً.' : 'الصق رابط الفيديو.'; return; }
     if (file && file.size > MAX) { msg.textContent = ERRORS.too_large; return; }
     button.disabled = true;
     msg.textContent = 'جارِ الرفع...';
@@ -257,7 +330,7 @@
     if (form) form.addEventListener('submit', function (e) { e.preventDefault(); submit(form); });
     appEl().querySelectorAll('[data-lib-add]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var target = b.closest('.lib-file').querySelector('.lib-attach[data-role="' + b.getAttribute('data-lib-add') + '"]');
+        var target = b.closest('.lib-owner').querySelector('.lib-attach[data-role="' + b.getAttribute('data-lib-add') + '"]');
         target.hidden = !target.hidden;
       });
     });
@@ -265,6 +338,31 @@
       f.addEventListener('submit', function (e) {
         e.preventDefault();
         save({ parent: f.getAttribute('data-parent'), role: f.getAttribute('data-role') }, f, f.querySelector('[data-msg]'), function () {});
+      });
+    });
+    appEl().querySelectorAll('[data-subject-form]').forEach(function (f) {
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var course = f.elements.courseId;
+        var existing = data.subjects.filter(function (x) {
+          return x.college === f.dataset.college && String(x.year) === f.dataset.year && String(x.term) === f.dataset.term &&
+            x.name === (f.dataset.name || f.elements.name.value.trim());
+        })[0];
+        send('/api/library/subjects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+          college: f.dataset.college, year: f.dataset.year, term: f.dataset.term,
+          name: f.dataset.name || f.elements.name.value,
+          courseId: course ? course.value : ((existing && existing.courseId) || '') }) })
+          .then(function () { data = null; render(); })
+          .catch(function (err) { f.querySelector('[data-msg]').textContent = ERRORS[err.message] || 'تعذر الحفظ. حاول مرة أخرى.'; });
+      });
+    });
+    appEl().querySelectorAll('[data-subject-del]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!confirm('حذف هذه المادة؟')) return;
+        var back = appEl().querySelector('.lib-back').getAttribute('href');
+        send('/api/library/subjects?id=' + b.getAttribute('data-subject-del'), { method: 'DELETE' })
+          .then(function () { data = null; location.hash = back; })
+          .catch(function (err) { alert(ERRORS[err.message] || 'تعذر الحذف.'); });
       });
     });
     appEl().querySelectorAll('[data-lib-del]').forEach(function (b) {

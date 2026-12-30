@@ -107,3 +107,15 @@ CREATE TABLE IF NOT EXISTS library_chunks (
   data BLOB NOT NULL,
   PRIMARY KEY (file_id, seq)
 );
+
+-- Subjects the owner adds to a term; course_id points to the full course in the store
+CREATE TABLE IF NOT EXISTS library_subjects (
+  id TEXT PRIMARY KEY,
+  college TEXT NOT NULL,
+  year INTEGER NOT NULL,
+  term INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  course_id TEXT,
+  created_at INTEGER NOT NULL,
+  UNIQUE (college, year, term, name)
+);

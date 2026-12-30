@@ -7,8 +7,16 @@ export async function onRequestGet({ request, env }) {
   const rows = await env.DB.prepare(
     'SELECT id, college, year, term, subject, type, title, url, size, parent_id AS parentId, role, created_at AS createdAt FROM library_files ORDER BY college, year, term, subject, type, created_at'
   ).all();
+  const subjects = await env.DB.prepare(
+    'SELECT s.id, s.college, s.year, s.term, s.name, p.id AS courseId, p.title AS courseTitle, p.price_syp AS coursePrice ' +
+    'FROM library_subjects s LEFT JOIN products p ON p.id = s.course_id ORDER BY s.created_at'
+  ).all();
   const user = await currentUser(env, request);
-  return json({ files: rows.results || [], canManage: isOwner(env, user) });
+  // the owner picks a subject's course from the store courses
+  const courses = isOwner(env, user)
+    ? (await env.DB.prepare("SELECT id, title FROM products WHERE kind = 'course' ORDER BY created_at DESC").all()).results || []
+    : [];
+  return json({ subjects: subjects.results || [], courses, files: rows.results || [], canManage: isOwner(env, user) });
 }
 
 // Owner only: add a lecture as a link (for files too big to upload)

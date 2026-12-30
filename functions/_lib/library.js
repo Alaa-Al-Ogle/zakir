@@ -23,7 +23,7 @@ export function readMeta(get) {
   return { college, year, term, type, subject, title };
 }
 
-export const ROLES = ['summary', 'questions']; // files attached to a lecture
+export const ROLES = ['summary', 'questions', 'video']; // files attached to a lecture
 
 // Details of the new file. An attachment (?parent=&role=) copies them from its lecture.
 export async function placeFor(db, get) {

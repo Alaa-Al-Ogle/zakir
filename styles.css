@@ -1040,3 +1040,7 @@ html[dir="rtl"] .side-nav {
 .lib-owner { border-top: 1px solid var(--border); padding-top: 8px; }
 .lib-attach[hidden] { display: none; }
 .form-grid label[hidden] { display: none; }
+
+.lib-part { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+.lib-part > div { display: grid; gap: 4px; }
+.lib-video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 10px; margin-top: 8px; }
