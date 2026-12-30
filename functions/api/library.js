@@ -1,0 +1,32 @@
+import { json, readJson, currentUser, isOwner } from '../_lib/auth.js';
+import { readMeta, newId } from '../_lib/library.js';
+
+// Public: the list of lectures (no file contents here)
+export async function onRequestGet({ request, env }) {
+  if (!env.DB) return json({ error: 'server' }, 500);
+  const rows = await env.DB.prepare(
+    'SELECT id, year, term, subject, type, title, url, size, created_at AS createdAt FROM library_files ORDER BY year, term, subject, type, created_at'
+  ).all();
+  const user = await currentUser(env, request);
+  return json({ files: rows.results || [], canManage: isOwner(env, user) });
+}
+
+// Owner only: add a lecture as a link (for files too big to upload)
+export async function onRequestPost({ request, env }) {
+  if (!env.DB) return json({ error: 'server' }, 500);
+  const user = await currentUser(env, request);
+  if (!user) return json({ error: 'unauthorized' }, 401);
+  if (!isOwner(env, user)) return json({ error: 'forbidden' }, 403);
+
+  const parsed = await readJson(request, 4000);
+  if (parsed.error) return json({ error: parsed.error }, parsed.error === 'too_large' ? 413 : 400);
+  const meta = readMeta((k) => parsed.value[k]);
+  const url = String(parsed.value.url ?? '').trim();
+  if (!meta || url.length > 500 || !/^https:\/\/[^\s]+$/.test(url)) return json({ error: 'bad_request' }, 400);
+
+  const id = newId();
+  await env.DB.prepare(
+    'INSERT INTO library_files (id, year, term, subject, type, title, url, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)'
+  ).bind(id, meta.year, meta.term, meta.subject, meta.type, meta.title, url, Date.now()).run();
+  return json({ id }, 201);
+}

@@ -85,3 +85,22 @@ CREATE TABLE IF NOT EXISTS lessons (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS lessons_product ON lessons(product_id);
+
+-- Lecture library. A file is either an external link (url) or stored in library_chunks.
+CREATE TABLE IF NOT EXISTS library_files (
+  id TEXT PRIMARY KEY,
+  year INTEGER NOT NULL,
+  term INTEGER NOT NULL,
+  subject TEXT NOT NULL,
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT,
+  size INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS library_chunks (
+  file_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  PRIMARY KEY (file_id, seq)
+);
